@@ -150,6 +150,37 @@ export function navPath(a, b) {
   return out.map((p) => p.clone());
 }
 
+// Keep people from walking through each other: a soft push apart, plus a sidestep to the right
+// when someone is coming straight at you. Seated people never move; busy ones barely give way.
+const RAD = { kid: 0.27, adult: 0.34 };
+export function separate(list, obstacles, dt) {
+  const n = list.length, k = Math.min(1, dt * 10);
+  for (let i = 0; i < n; i++) {
+    const a = list[i]; if (!a.g.visible) continue;
+    const ra = a.kid ? RAD.kid : RAD.adult, ma = a.mob(), pa = a.pos;
+    for (const o of obstacles) {
+      if (!ma) break;
+      const dx = pa.x - o.x, dz = pa.z - o.z, min = ra + o.r + 0.08, d2 = dx * dx + dz * dz;
+      if (d2 >= min * min) continue;
+      const d = Math.sqrt(d2) || 1e-3, f = (min - d) * k;
+      pa.x += dx / d * f; pa.z += dz / d * f;
+    }
+    for (let j = i + 1; j < n; j++) {
+      const b = list[j]; if (!b.g.visible) continue;
+      const pb = b.pos, dx = pb.x - pa.x, dz = pb.z - pa.z, d2 = dx * dx + dz * dz;
+      if (d2 > 4) continue;
+      const rb = b.kid ? RAD.kid : RAD.adult, min = ra + rb + 0.1, mb = b.mob();
+      a.dodge(dx, dz, min, dt); b.dodge(-dx, -dz, min, dt);
+      if (d2 >= min * min || ma + mb === 0) continue;
+      let d = Math.sqrt(d2), nx, nz;
+      if (d < 1e-3) { const r = (i * 7 + j * 13) % 6.28; nx = Math.cos(r); nz = Math.sin(r); d = 0; } else { nx = dx / d; nz = dz / d; }
+      const f = (min - d) * k / (ma + mb);
+      pa.x -= nx * f * ma; pa.z -= nz * f * ma;
+      pb.x += nx * f * mb; pb.z += nz * f * mb;
+    }
+  }
+}
+
 export class Agent {
   constructor(home, kid = false) {
     this.fig = makeFigure({ kid });
@@ -164,6 +195,24 @@ export class Agent {
     this.g.visible = false;
   }
   get pos() { return this.g.position; }
+  // how readily this person gives way (0 = not at all)
+  mob() {
+    if (this.sitting) return 0;
+    if (this.path.length) return 1;
+    if (this.mode === 'wander') return 0.8;
+    if (this.mode === 'browse') return 0.5;
+    return this.anim ? 0.12 : 0.6;
+  }
+  // walking toward someone who is in the way: drift to the right to pass them
+  dodge(dx, dz, min, dt) {
+    if (!this.path.length || this.chase) return;
+    const t = this.path[0], hx = t.x - this.pos.x, hz = t.z - this.pos.z, hl = Math.hypot(hx, hz);
+    if (hl < 0.3) return;
+    const fx = hx / hl, fz = hz / hl, ahead = dx * fx + dz * fz, side = dx * fz - dz * fx;
+    if (ahead <= 0 || ahead > 1.8 || Math.abs(side) > min + 0.15) return;
+    const s = (side >= 0 ? -1 : 1) * this.speed * 0.55 * dt * (1 - ahead / 1.8);
+    this.pos.x += fz * s; this.pos.z -= fx * s;
+  }
 
   setItem(obj) {
     if (this.item) this.fig.hand.remove(this.item);

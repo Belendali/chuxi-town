@@ -116,7 +116,7 @@ export function buildFestival(scene) {
     f.g.add(f.pole);
     G.add(f.g); bearers.push(f);
   }
-  G.add(fish.group); fest.fish = fish;
+  G.add(fish.group); fest.fish = fish; fest.bearers = bearers;
   const route = new THREE.CatmullRomCurve3([[-30, 12.4], [0, 12.2], [30, 12.4], [34, 13.8], [30, 15.2], [0, 15.4], [-30, 15.2], [-34, 13.8]].map(([x, z]) => V(x, 0, z)), true, 'centripetal');
   const RL = route.getLength();
   let dist = 0, t = 0;

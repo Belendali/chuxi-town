@@ -6,7 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { buildTown, glow, makeMandarin, makeLantern, V } from './town.js';
-import { Agent, makeFigure, setNav } from './people.js';
+import { Agent, makeFigure, setNav, separate } from './people.js';
 import { Sparks, Smoke, Scraps } from './fx.js';
 import { Parade } from './parade.js';
 import { SHICHEN } from './shichen.js';
@@ -130,6 +130,7 @@ function pinwheel() {
   return g;
 }
 const pw = pinwheel(); runners[0].setItem(pw);
+const crowd = [...agents, ...runners];
 function setRunners(on) {
   for (const a of runners) {
     if (!on) { a.hide(); a.chase = null; continue; }
@@ -148,13 +149,15 @@ elder.g.position.copy(town.painter.seat); elder.g.rotation.y = Math.PI / 2;
 elder.inner.position.y = -0.3; elder.legs.forEach((l) => (l.rotation.x = -1.45));
 scene.add(elder.g);
 function bubble(text) {
-  const c = document.createElement('canvas'), W = 64 + text.length * 44, H = 92;
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  const font = LANG.en ? 'italic 600 40px "Cormorant Garamond", serif' : '44px "Ma Shan Zheng", serif';
+  g.font = font;
+  const W = Math.ceil(64 + g.measureText(text).width), H = 92;
   c.width = W; c.height = H;
-  const g = c.getContext('2d');
   g.fillStyle = 'rgba(251,243,230,0.96)'; g.strokeStyle = '#c9302c'; g.lineWidth = 4;
   g.beginPath(); g.roundRect(4, 4, W - 8, H - 26, 30); g.fill(); g.stroke();
   g.beginPath(); g.moveTo(W / 2 - 12, H - 23); g.lineTo(W / 2, H - 4); g.lineTo(W / 2 + 12, H - 23); g.fill(); g.stroke();
-  g.fillStyle = '#c9302c'; g.font = '44px "Ma Shan Zheng", serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = '#c9302c'; g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText(text, W / 2, (H - 22) / 2 + 3);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, opacity: 0, fog: false }));
@@ -162,14 +165,38 @@ function bubble(text) {
   scene.add(sp);
   return sp;
 }
-const CALLS = { mandarin: '年桔咯 大吉大利', peach: '桃花开 好运来', lantern: '红灯笼', kueh: '红桃粿 热乎乎', narc: '水仙花', couplet: '春联福字', candy: '糖果饼食', firecracker: '炮仗', pinwheel: '风车转转', mum: '菊花', fruit: '潮州柑' };
-const calls = [{ sp: bubble('年画 好年画'), pos: town.painter.callout.clone(), period: 7, phase: 0.5, elder: true }];
+const CALLS = {
+  mandarin: ['年桔咯 大吉大利', 'Lucky mandarins!'], peach: ['桃花开 好运来', 'Peach blossom, good luck!'], lantern: ['红灯笼', 'Red lanterns!'],
+  kueh: ['红桃粿 热乎乎', 'Hot rice cakes!'], narc: ['水仙花', 'Narcissus!'], couplet: ['春联福字', 'Couplets & 福!'], candy: ['糖果饼食', 'New Year sweets!'],
+  firecracker: ['炮仗', 'Firecrackers!'], pinwheel: ['风车转转', 'Pinwheels!'], mum: ['菊花', 'Chrysanthemums!'], fruit: ['潮州柑', 'Chaozhou mandarins!'],
+};
+const calls = [{ text: ['年画 好年画', 'New Year prints!'], pos: town.painter.callout.clone(), period: 7, phase: 0.5, elder: true }];
 const seen = new Set();
 town.stalls.forEach((st, i) => {
   if (seen.has(st.kind) || !CALLS[st.kind]) return; seen.add(st.kind);
-  calls.push({ sp: bubble(CALLS[st.kind]), pos: st.group.position.clone().add(V(0, 3.7, 0)), period: 8 + (i % 4) * 1.3, phase: i * 1.7 });
+  calls.push({ text: CALLS[st.kind], pos: st.group.position.clone().add(V(0, 3.7, 0)), period: 8 + (i % 4) * 1.3, phase: i * 1.7 });
 });
+function drawCalls() {
+  for (const c of calls) {
+    if (c.sp) { scene.remove(c.sp); c.sp.material.map.dispose(); c.sp.material.dispose(); }
+    c.sp = bubble(c.text[LANG.en ? 1 : 0]);
+  }
+}
 let callT = 0;
+// people who don't use the walk graph but still take up room
+const obs = [];
+function obstacles() {
+  obs.length = 0;
+  const add = (p, r) => obs.push({ x: p.x, z: p.z, r });
+  if (elder.g.visible) add(elder.g.position, 0.45);
+  if (parade.active) {
+    add(parade.lionPos, 1.2);
+    parade.dragon.forEach(({ fig }) => add(fig.g.position, 0.34));
+    parade.drummers.forEach((f) => add(f.g.position, 0.34));
+  }
+  if (fest.fish.group.visible) fest.bearers.forEach((b) => add(b.g.position, 0.34));
+  return obs;
+}
 function updateCalls(dt, idx) {
   callT += dt;
   const open = idx >= 2 && idx <= 9;
@@ -432,6 +459,22 @@ function events(dt, idx, p) {
   glow.fire.emissiveIntensity = idx === 8 ? 1.6 : 0.3;
 }
 
+// ---------- language ----------
+const LANG = { en: false };
+{
+  const q = new URLSearchParams(location.search).get('lang');
+  let saved = null; try { saved = localStorage.getItem('chuxiLang'); } catch (e) { /* private mode */ }
+  LANG.en = (q || saved || (/^zh/i.test(navigator.language) ? 'zh' : 'en')) === 'en';
+}
+const UI = {
+  zh: { h1: '除夕小镇', zin: '拉近（双击场景也可拉近）', zout: '拉远', reset: '回到全景', play: '自动播放', pause: '暂停', now: '十二时辰',
+    tp: '一个潮汕小镇的一天', tem: "A Chaoshan town, New Year's Eve", skip: '跳过 ›', lang: 'EN', langTitle: 'English' },
+  en: { h1: 'Chuxi Town', zin: 'Zoom in (or double-click the scene)', zout: 'Zoom out', reset: 'Back to the whole town', play: 'Play', pause: 'Pause', now: 'The twelve hours',
+    tp: 'A day in a Chaoshan town', tem: '除夕 · New Year\'s Eve', skip: 'Skip ›', lang: '中', langTitle: '中文' },
+};
+const ampm = (h) => { h %= 24; return { n: h % 12 || 12, s: h < 12 ? 'am' : 'pm' }; };
+const enRange = (s) => { const a = ampm(s.start), b = ampm(s.start + 2); return a.s === b.s ? `${a.n}–${b.n} ${b.s}` : `${a.n} ${a.s}–${b.n} ${b.s}`; };
+
 // ---------- UI ----------
 // A sundial: midnight (子) at the top, noon (午) at the bottom; the needle points at the hour.
 const hoursEl = document.getElementById('hours');
@@ -463,14 +506,15 @@ function updateCaption(idx) {
   hourBtns.forEach((b, i) => b.classList.toggle('on', i === idx));
   nowBtn.textContent = S.zhi;
   cap.box.classList.remove('in'); void cap.box.offsetWidth; cap.box.classList.add('in');
-  cap.time.textContent = `${S.zhi}时 · ${cnRange(S)}`;
-  cap.title.textContent = S.title.replace('，', '');
-  cap.en.textContent = S.en;
-  cap.desc.textContent = S.desc;
+  const en = LANG.en;
+  cap.time.textContent = en ? `${S.py} hour · ${enRange(S)}` : `${S.zhi}时 · ${cnRange(S)}`;
+  cap.title.textContent = en ? S.titleEn : S.title.replace('，', '');
+  cap.en.textContent = en ? S.title : S.en;
+  cap.desc.textContent = en ? S.descEn : S.desc;
   cap.spots.innerHTML = '';
-  S.spots.forEach(([label, x, z, zoom]) => {
+  S.spots.forEach(([label, x, z, zoom], k) => {
     const b = document.createElement('button');
-    b.textContent = label;
+    b.textContent = en ? S.spotsEn[k] : label;
     b.onclick = (e) => { e.stopPropagation(); focus(V(x, 0, z), zoom ?? 2.0); };
     cap.spots.appendChild(b);
   });
@@ -481,10 +525,28 @@ function jumpTo(i) {
   applyShichen(i, true);
 }
 const autoBtn = document.getElementById('auto');
-function syncAuto() { autoBtn.querySelector('span').textContent = state.auto ? '❚❚' : '▶'; autoBtn.title = state.auto ? '暂停' : '自动播放'; }
+function syncAuto() { autoBtn.querySelector('span').textContent = state.auto ? '❚❚' : '▶'; autoBtn.title = UI[LANG.en ? 'en' : 'zh'][state.auto ? 'pause' : 'play']; }
 autoBtn.onclick = () => { state.auto = !state.auto; syncAuto(); };
 document.getElementById('reset').onclick = () => focus(HOME.target, 1, 2.2);
 syncAuto();
+const langBtn = document.getElementById('lang');
+function setLang(en, save) {
+  LANG.en = en;
+  if (save) try { localStorage.setItem('chuxiLang', en ? 'en' : 'zh'); } catch (e) { /* private mode */ }
+  const T = UI[en ? 'en' : 'zh'], $ = (id) => document.getElementById(id);
+  document.documentElement.lang = en ? 'en' : 'zh-CN';
+  document.body.classList.toggle('en', en);
+  document.querySelector('header h1').textContent = T.h1;
+  $('zin').title = T.zin; $('zout').title = T.zout; $('reset').title = T.reset; nowBtn.title = T.now;
+  document.querySelector('#title p').textContent = T.tp; document.querySelector('#title em').textContent = T.tem;
+  $('skip').textContent = T.skip;
+  langBtn.textContent = T.lang; langBtn.title = T.langTitle;
+  hourBtns.forEach((b, i) => (b.dataset.t = en ? `${SHICHEN[i].py} · ${enRange(SHICHEN[i])}` : SHICHEN[i].range));
+  syncAuto();
+  drawCalls();
+  if (state.idx != null && state.idx >= 0) updateCaption(state.idx);
+}
+langBtn.onclick = (e) => { e.stopPropagation(); setLang(!LANG.en, true); };
 
 let camTween = null;
 const sph = () => { const o = camera.position.clone().sub(controls.target); const d = o.length(); return { az: Math.atan2(o.x, o.z), polar: Math.acos(o.y / d), d }; };
@@ -621,6 +683,7 @@ function frame() {
 
   for (const a of agents) a.update(dt);
   for (const a of runners) a.update(dt);
+  separate(crowd, obstacles(), dt);
   pw.userData.hub.rotation.z -= dt * 9;
   updateCalls(dt, state.idx);
   fest.update(dt, state.idx, night);
@@ -631,5 +694,6 @@ function frame() {
   if (first) { first = false; document.body.classList.add('ready'); }
   requestAnimationFrame(frame);
 }
+setLang(LANG.en, false);
 frame();
 window.__town = { state, jumpTo, agents, town, camera, controls, intro, focus, fest, runners };
