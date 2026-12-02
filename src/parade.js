@@ -1,34 +1,94 @@
 // 未时: a lion dance leads a golden dragon around the plaza and down the flower street.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { toon, mesh, V, C, glowMat } from './town.js';
 import { makeFigure } from './people.js';
 
 function box(w, h, d, mat, x = 0, y = 0, z = 0) { const m = mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); return m; }
 
+// 醒狮: a southern lion with a big round head, forehead mirror, single horn, fluffy fur trim and a flapping jaw,
+// and a draped, scaled cloth body over two dancers' legs.
+function lionTex() {
+  // u runs round the body (hem at both edges), v along it
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#e23a2c'; g.fillRect(0, 0, 256, 128);
+  for (let x = 24; x < 232; x += 14) for (let y = (x / 14) % 2 ? 7 : -7; y < 140; y += 14) {
+    const mid = Math.abs(x - 128) < 40;
+    g.fillStyle = mid ? '#f4c23a' : '#f0562f'; g.beginPath(); g.arc(x, y, 7, -Math.PI / 2, Math.PI / 2); g.fill();
+    g.strokeStyle = '#a8231c'; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, 7, -Math.PI / 2, Math.PI / 2); g.stroke();
+  }
+  for (const [x, col] of [[0, '#3c6be0'], [7, '#f4c23a'], [14, '#2fa38c']]) { g.fillStyle = col; g.fillRect(x, 0, 7, 128); g.fillRect(256 - x - 7, 0, 7, 128); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, 3); return t;
+}
+
+function fluff(points, r, mat) {
+  return mesh(mergeGeometries(points.map(([x, y, z, k = 1]) => new THREE.IcosahedronGeometry(r * k, 1).translate(x, y, z))), mat, false, false);
+}
+
 function makeLion() {
   const g = new THREE.Group();
-  const red = toon(0xe23a2c), gold = toon(C.gold), white = toon(0xfaf3e6), pants = toon(0xf2b93a);
+  const red = toon(0xe23a2c), gold = toon(0xf4c23a), white = toon(0xfbf6ee), dark = toon(0x1c1a1a), pink = toon(0xff8fb0);
+  const jade = toon(0x2fa38c), pants = toon(0xf2b93a), silver = toon(0xe8eef4);
+  const sph = (parent, r, mat, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = mesh(new THREE.SphereGeometry(r, 16, 12), mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); parent.add(m); return m; };
+
+  // body: a draped cloth half-tube with a fur fringe along its hem and a fluffy tail
   const body = new THREE.Group(); g.add(body);
-  body.add(box(1.25, 1.0, 2.3, red, 0, 1.35, -0.2));
-  body.add(box(0.32, 0.14, 2.3, gold, 0, 1.9, -0.2));
-  body.add(box(1.4, 0.3, 2.4, white, 0, 0.88, -0.2));
-  const tail = mesh(new THREE.ConeGeometry(0.25, 0.8, 6), gold); tail.position.set(0, 1.5, -1.55); tail.rotation.x = -2.2; body.add(tail);
+  const cloth = mesh(new THREE.CylinderGeometry(0.72, 0.78, 2.4, 20, 1, true, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2),
+    new THREE.MeshToonMaterial({ map: lionTex(), side: THREE.DoubleSide }));
+  cloth.position.set(0, 1.25, -0.25); cloth.scale.set(1, 0.95, 1); body.add(cloth);
+  const hem = [];
+  for (let z = -1.4; z <= 0.95; z += 0.18) for (const sx of [-1, 1]) hem.push([sx * 0.76, 1.22, z, 1 + Math.random() * 0.3]);
+  for (let z = -1.4; z <= 0.95; z += 0.22) hem.push([0, 2.0, z, 1.3]);
+  body.add(fluff(hem, 0.11, white));
+  const tail = fluff([[0, 1.75, -1.55, 1.6], [0, 1.95, -1.7, 1.2], [0.12, 1.6, -1.65, 1.1], [-0.12, 1.6, -1.65, 1.1]], 0.14, white); body.add(tail);
+
+  // the two dancers' legs: yellow trousers with fur at the knee and black shoes
   const legs = [];
   for (const [x, z] of [[-0.3, 0.6], [0.3, 0.6], [-0.3, -1.0], [0.3, -1.0]]) {
-    const l = new THREE.Group(); l.position.set(x, 0.8, z);
-    l.add(box(0.22, 0.8, 0.24, pants, 0, -0.4, 0)); g.add(l); legs.push(l);
+    const l = new THREE.Group(); l.position.set(x, 0.85, z);
+    l.add(mesh(new THREE.CylinderGeometry(0.13, 0.11, 0.72, 8).translate(0, -0.38, 0), pants));
+    l.add(fluff([[0, -0.32, 0.06], [0.08, -0.34, 0.02], [-0.08, -0.34, 0.02], [0, -0.36, -0.06]], 0.08, white));
+    const shoe = mesh(new THREE.SphereGeometry(0.12, 8, 6), dark); shoe.position.set(0, -0.78, 0.06); shoe.scale.set(1, 0.6, 1.5); l.add(shoe);
+    g.add(l); legs.push(l);
   }
+
+  // head
   const head = new THREE.Group(); head.position.set(0, 1.7, 1.1); g.add(head);
-  head.add(box(1.5, 1.25, 1.1, red, 0, 0, 0));
-  head.add(box(1.55, 0.3, 1.15, gold, 0, 0.55, 0));
-  const horn = mesh(new THREE.SphereGeometry(0.22, 8, 6), toon(C.jade)); horn.position.set(0, 0.62, 0.45); head.add(horn);
-  for (const sx of [-1, 1]) {
-    const eye = mesh(new THREE.SphereGeometry(0.22, 8, 6), white); eye.position.set(sx * 0.4, 0.2, 0.55); head.add(eye);
-    const pu = mesh(new THREE.SphereGeometry(0.1, 6, 5), toon(0x1c1a1a)); pu.position.set(sx * 0.4, 0.2, 0.74); head.add(pu);
-    const ear = mesh(new THREE.ConeGeometry(0.16, 0.45, 5), gold); ear.position.set(sx * 0.62, 0.75, -0.1); ear.rotation.z = -sx * 0.5; head.add(ear);
+  sph(head, 0.7, red, 0, 0.12, -0.05, 1.12, 0.95, 0.95);           // dome
+  sph(head, 0.56, gold, 0, -0.02, 0.32, 1.18, 0.75, 0.72);         // painted face
+  sph(head, 0.2, red, 0, 0.0, 0.78, 1.3, 0.9, 0.9);                // nose
+  for (const x of [-1, 1]) sph(head, 0.045, dark, x * 0.09, -0.05, 0.95);
+  // forehead mirror and horn
+  const mirror = mesh(new THREE.CircleGeometry(0.15, 16), silver, false, false); mirror.position.set(0, 0.52, 0.6); mirror.rotation.x = -0.35; head.add(mirror);
+  const rim = mesh(new THREE.TorusGeometry(0.16, 0.035, 5, 18), gold, false, false); rim.position.copy(mirror.position); rim.rotation.x = -0.35; head.add(rim);
+  const horn = mesh(new THREE.ConeGeometry(0.09, 0.36, 8), gold); horn.position.set(0, 0.86, 0.3); horn.rotation.x = 0.45; head.add(horn);
+  sph(head, 0.07, jade, 0, 1.0, 0.38);
+  // big eyes with green lids and white lashes
+  for (const x of [-1, 1]) {
+    sph(head, 0.2, white, x * 0.3, 0.3, 0.55);
+    sph(head, 0.1, dark, x * 0.31, 0.29, 0.72);
+    sph(head, 0.035, white, x * 0.28, 0.33, 0.8);
+    const lid = mesh(new THREE.SphereGeometry(0.215, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2.3), jade); lid.position.set(x * 0.3, 0.3, 0.55); lid.rotation.x = 0.5; head.add(lid);
+    // ears
+    const ear = mesh(new THREE.ConeGeometry(0.17, 0.42, 6), gold); ear.position.set(x * 0.62, 0.62, -0.05); ear.rotation.set(-0.3, 0, -x * 0.7); head.add(ear);
+    const inner = mesh(new THREE.ConeGeometry(0.1, 0.3, 6), pink); inner.position.set(x * 0.6, 0.6, 0.02); inner.rotation.set(-0.3, 0, -x * 0.7); head.add(inner);
   }
-  const mouth = box(1.1, 0.32, 0.3, toon(0xff8fb0), 0, -0.4, 0.5); head.add(mouth);
-  const beard = mesh(new THREE.SphereGeometry(0.35, 8, 6), white); beard.position.set(0, -0.68, 0.45); beard.scale.set(1.4, 0.7, 0.6); head.add(beard);
+  // fur: brows, a halo round the face, and cheeks
+  const fur = [];
+  for (const x of [-1, 1]) for (let k = 0; k < 4; k++) fur.push([x * (0.16 + k * 0.08), 0.52 + Math.sin(k) * 0.04, 0.62 - k * 0.03, 1.1]);
+  for (let k = 0; k <= 18; k++) { const a = (k / 18) * Math.PI * 1.4 - Math.PI * 0.2; fur.push([Math.cos(a) * 0.78, -0.05 + Math.sin(a) * 0.62, 0.25 - Math.abs(Math.sin(a)) * 0.05, 1.25]); }
+  for (const x of [-1, 1]) fur.push([x * 0.55, -0.22, 0.45, 1.3], [x * 0.45, -0.32, 0.55, 1.1]);
+  head.add(fluff(fur, 0.11, white));
+  // flapping lower jaw with teeth, tongue and a white beard
+  const mouth = new THREE.Group(); mouth.position.set(0, -0.4, 0.5); head.add(mouth);
+  const jaw = mesh(new THREE.SphereGeometry(0.42, 14, 10), red); jaw.scale.set(1.05, 0.32, 0.75); mouth.add(jaw);
+  const tongue = mesh(new THREE.SphereGeometry(0.22, 10, 8), pink); tongue.position.set(0, 0.07, 0.08); tongue.scale.set(1, 0.3, 1.1); mouth.add(tongue);
+  for (let k = 0; k < 6; k++) { const t = mesh(new THREE.ConeGeometry(0.04, 0.12, 4), white); const a = (k / 5 - 0.5) * 1.8; t.position.set(Math.sin(a) * 0.34, 0.13, Math.cos(a) * 0.24); mouth.add(t); }
+  const beard = []; for (let k = 0; k < 9; k++) beard.push([(k - 4) * 0.08, -0.15 - Math.abs(k - 4) * -0.01 - (k % 2) * 0.06, 0.18 - Math.abs(k - 4) * 0.03, 1.1]);
+  for (let k = 0; k < 5; k++) beard.push([(k - 2) * 0.09, -0.3, 0.14, 1.2]);
+  mouth.add(fluff(beard, 0.1, white));
+  // the dancer's legs under the head move with the front pair, so nothing else is needed here
   return { g, body, legs, head, mouth };
 }
 
