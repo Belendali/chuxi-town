@@ -13,6 +13,7 @@ import { SHICHEN } from './shichen.js';
 import { makeTerrace, makeLake, makeMountains, makeSky, makeClouds } from './landscape.js';
 import { PaintShader } from './paint.js';
 import { buildFestival } from './lanterns.js';
+import { createMusic } from './music.js';
 
 // ---------- renderer / camera ----------
 const stage = document.getElementById('stage');
@@ -317,7 +318,7 @@ const api = {
 
 // ---------- time ----------
 // dayPos runs 0..12 through the shichen in the order of the day: 寅 … 丑.
-const state = { dayPos: 0.3, idx: -1, auto: true, jump: null, secPerShichen: 16 };
+const state = { dayPos: 0.3, idx: -1, auto: true, jump: null, secPerShichen: 34 };
 const START_HOURS = SHICHEN.map((s) => s.start);
 const hourOf = (dp) => (3 + dp * 2) % 24;
 
@@ -467,9 +468,9 @@ const LANG = { en: false };
   LANG.en = (q || saved || (/^zh/i.test(navigator.language) ? 'zh' : 'en')) === 'en';
 }
 const UI = {
-  zh: { h1: '除夕小镇', zin: '拉近（双击场景也可拉近）', zout: '拉远', reset: '回到全景', play: '自动播放', pause: '暂停', now: '十二时辰',
+  zh: { h1: '除夕小镇', zin: '拉近（双击场景也可拉近）', musicOn: '关闭音乐', musicOff: '打开音乐', zout: '拉远', reset: '回到全景', play: '自动播放', pause: '暂停', now: '十二时辰',
     tp: '一个潮汕小镇的一天', tem: "A Chaoshan town, New Year's Eve", skip: '跳过 ›', lang: 'EN', langTitle: 'English' },
-  en: { h1: 'Chuxi Town', zin: 'Zoom in (or double-click the scene)', zout: 'Zoom out', reset: 'Back to the whole town', play: 'Play', pause: 'Pause', now: 'The twelve hours',
+  en: { h1: 'Chuxi Town', zin: 'Zoom in (or double-click the scene)', musicOn: 'Music off', musicOff: 'Music on', zout: 'Zoom out', reset: 'Back to the whole town', play: 'Play', pause: 'Pause', now: 'The twelve hours',
     tp: 'A day in a Chaoshan town', tem: '除夕 · New Year\'s Eve', skip: 'Skip ›', lang: '中', langTitle: '中文' },
 };
 const ampm = (h) => { h %= 24; return { n: h % 12 || 12, s: h < 12 ? 'am' : 'pm' }; };
@@ -542,18 +543,34 @@ function setLang(en, save) {
   $('skip').textContent = T.skip;
   langBtn.textContent = T.lang; langBtn.title = T.langTitle;
   hourBtns.forEach((b, i) => (b.dataset.t = en ? `${SHICHEN[i].py} · ${enRange(SHICHEN[i])}` : SHICHEN[i].range));
-  syncAuto();
+  syncAuto(); syncMusic();
   drawCalls();
   if (state.idx != null && state.idx >= 0) updateCaption(state.idx);
 }
+// background music: starts with the first click or key press (browsers block sound before that)
+const music = createMusic();
+try { if (localStorage.getItem('chuxiMusic') === 'off') music.setOn(false); } catch (e) { /* private mode */ }
+const musicBtn = document.getElementById('music');
+function syncMusic() {
+  const T = UI[LANG.en ? 'en' : 'zh'];
+  musicBtn.classList.toggle('off', !music.on);
+  musicBtn.title = music.on ? T.musicOn : T.musicOff;
+}
+musicBtn.onclick = (e) => {
+  e.stopPropagation();
+  music.setOn(!music.on); syncMusic();
+  try { localStorage.setItem('chuxiMusic', music.on ? 'on' : 'off'); } catch (err) { /* private mode */ }
+};
+const wake = () => { if (music.on && !music.started) music.start(); };
+addEventListener('pointerdown', wake, true); addEventListener('keydown', wake, true);
 langBtn.onclick = (e) => { e.stopPropagation(); setLang(!LANG.en, true); };
 
 let camTween = null;
 const sph = () => { const o = camera.position.clone().sub(controls.target); const d = o.length(); return { az: Math.atan2(o.x, o.z), polar: Math.acos(o.y / d), d }; };
 // fly to p: the view turns a little toward the spot's side of town and settles at homeDist / zoom
-function focus(p, zoom, dur = 2.4) {
+function focus(p, zoom, dur = 2.4, spin = 0) {
   const s0 = sph(), home = p.distanceTo(HOME.target) < 0.01;
-  let az1 = home ? HOME.az : HOME.az + THREE.MathUtils.clamp(p.x * 0.012, -0.35, 0.35);
+  let az1 = (home ? HOME.az : HOME.az + THREE.MathUtils.clamp(p.x * 0.012, -0.35, 0.35)) + spin;
   az1 = s0.az + Math.atan2(Math.sin(az1 - s0.az), Math.cos(az1 - s0.az));
   const polar1 = home ? HOME.polar : HOME.polar - 0.06 * Math.min(1, zoom - 1);
   camTween = { from: controls.target.clone(), to: p.clone(), a0: s0.az, a1: az1, p0: s0.polar, p1: polar1, d0: s0.d, d1: homeDist / zoom, t: 0, dur };
@@ -687,6 +704,7 @@ function frame() {
   pw.userData.hub.rotation.z -= dt * 9;
   updateCalls(dt, state.idx);
   fest.update(dt, state.idx, night);
+  music.setNight(night);
   parade.update(dt);
   sparks.update(dt);
   smoke.update(dt);

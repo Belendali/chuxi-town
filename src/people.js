@@ -156,7 +156,7 @@ const RAD = { kid: 0.27, adult: 0.34 };
 export function separate(list, obstacles, dt) {
   const n = list.length, k = Math.min(1, dt * 10);
   for (let i = 0; i < n; i++) {
-    const a = list[i]; if (!a.g.visible) continue;
+    const a = list[i]; if (!a.g.visible || a.ghostT > 0) continue;
     const ra = a.kid ? RAD.kid : RAD.adult, ma = a.mob(), pa = a.pos;
     for (const o of obstacles) {
       if (!ma) break;
@@ -166,7 +166,7 @@ export function separate(list, obstacles, dt) {
       pa.x += dx / d * f; pa.z += dz / d * f;
     }
     for (let j = i + 1; j < n; j++) {
-      const b = list[j]; if (!b.g.visible) continue;
+      const b = list[j]; if (!b.g.visible || b.ghostT > 0) continue;
       const pb = b.pos, dx = pb.x - pa.x, dz = pb.z - pa.z, d2 = dx * dx + dz * dz;
       if (d2 > 4) continue;
       const rb = b.kid ? RAD.kid : RAD.adult, min = ra + rb + 0.1, mb = b.mob();
@@ -192,12 +192,14 @@ export class Agent {
     this.oldColor = new THREE.Color(this.fig.bodyMat.color);
     this.newColor = new THREE.Color(pick(NEW_CLOTHES));
     this.clothesT = 0; this.clothesTarget = 0; this.clothesDelay = 0;
+    this.stuck = 0; this.yieldT = 0; this.ghostT = 0; this.px = 0; this.pz = 0;
     this.g.visible = false;
   }
   get pos() { return this.g.position; }
   // how readily this person gives way (0 = not at all)
   mob() {
     if (this.sitting) return 0;
+    if (this.yieldT > 0) return 1.3;
     if (this.path.length) return 1;
     if (this.mode === 'wander') return 0.8;
     if (this.mode === 'browse') return 0.5;
@@ -205,7 +207,7 @@ export class Agent {
   }
   // walking toward someone who is in the way: drift to the right to pass them
   dodge(dx, dz, min, dt) {
-    if (!this.path.length || this.chase) return;
+    if (!this.path.length || this.chase || this.yieldT > 0) return;
     const t = this.path[0], hx = t.x - this.pos.x, hz = t.z - this.pos.z, hl = Math.hypot(hx, hz);
     if (hl < 0.3) return;
     const fx = hx / hl, fz = hz / hl, ahead = dx * fx + dz * fz, side = dx * fz - dz * fx;
@@ -306,7 +308,16 @@ export class Agent {
       this.chaseT -= dt;
       if (this.chaseT <= 0) { this.chaseT = 0.35; this.path = [this.chase()]; this.mode = 'chase'; }
     }
-    if (this.path.length) {
+    // jams: if someone barely moves for a while, they either step aside and wait, or (if that fails) slip past
+    const moved = Math.hypot(pos.x - this.px, pos.z - this.pz); this.px = pos.x; this.pz = pos.z;
+    if (this.yieldT > 0) this.yieldT -= dt;
+    if (this.ghostT > 0) this.ghostT -= dt;
+    if (this.path.length && this.yieldT <= 0 && this.ghostT <= 0 && !this.chase) {
+      this.stuck = moved < this.speed * dt * 0.3 ? this.stuck + dt : Math.max(0, this.stuck - dt * 2);
+      if (this.stuck > 2.2) { this.ghostT = 1.4; this.stuck = 0; }
+      else if (this.stuck > 0.6 && !this.yielded && Math.random() < 0.5) { this.yieldT = 1.3; this.yielded = true; }
+    } else if (!this.path.length) { this.stuck = 0; this.yielded = false; }
+    if (this.path.length && this.yieldT <= 0) {
       const tgt = this.path[0], dx = tgt.x - pos.x, dz = tgt.z - pos.z, dist = Math.hypot(dx, dz), step = this.speed * dt;
       if (dist <= step) { pos.x = tgt.x; pos.z = tgt.z; this.path.shift(); }
       else { pos.x += dx / dist * step; pos.z += dz / dist * step; }

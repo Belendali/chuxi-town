@@ -105,6 +105,9 @@
   body.ready #loader { opacity: 0; visibility: hidden; }
   #err { position: fixed; left: 12px; bottom: 12px; z-index: 30; color: #b0302a; font: 12px/1.4 monospace; white-space: pre-wrap; }
 
+  #music { position: relative; }
+  #music.off { opacity: .55; }
+  #music.off::after { content: ""; position: absolute; left: 9px; right: 9px; top: 50%; height: 1.5px; background: currentColor; transform: rotate(-45deg); }
   /* English: horizontal type */
   #lang { font: 600 12px/1 "Noto Serif SC", serif !important; letter-spacing: .04em; }
   body.en header h1 { writing-mode: horizontal-tb; margin-top: 9px; font: italic 500 25px/1 "Cormorant Garamond", serif; letter-spacing: .01em; }
@@ -127,9 +130,9 @@
   }
 </style>
 <script>
-  window.__V = '2026-12-03h';
+  window.__V = '2026-12-03i';
   (function () {
-    const mods = ['main', 'town', 'people', 'fx', 'parade', 'shichen', 'landscape', 'paint', 'lanterns'];
+    const mods = ['main', 'town', 'people', 'fx', 'parade', 'shichen', 'landscape', 'paint', 'lanterns', 'music'];
     const imports = {
       three: 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js',
       'three/addons/': 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/',
@@ -154,6 +157,7 @@
   <button id="zout" title="拉远">－</button>
   <button id="reset" title="回到全景">◎</button>
   <button id="auto" title="自动播放"><span>▶</span></button>
+  <button id="music" title="关闭音乐"><span>♪</span></button>
   <button id="lang" title="English">EN</button>
 </div>
 
@@ -193,6 +197,6 @@
   addEventListener('error', (e) => { document.getElementById('err').textContent += (e.message || e) + '\n'; });
   addEventListener('unhandledrejection', (e) => { document.getElementById('err').textContent += (e.reason && e.reason.stack || e.reason) + '\n'; });
 </script>
-<script type="module" src="./src/main.js?v=2026-12-03h"></script>
+<script type="module" src="./src/main.js?v=2026-12-03i"></script>
 </body>
 </html>
