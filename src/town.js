@@ -104,6 +104,28 @@ function roofMat(tone = 'grey') {
   }
   return roofCache.get(tone);
 }
+const _frieze = new Map();
+function friezeMat(color, w) {
+  const key = color + '|' + Math.round(w);
+  if (_frieze.has(key)) return _frieze.get(key);
+  const hex = '#' + new THREE.Color(color).getHexString();
+  const t = canvasTex(512, 48, (g) => {
+    g.fillStyle = hex; g.fillRect(0, 0, 512, 48);
+    g.fillStyle = '#2bb39b'; g.fillRect(0, 0, 512, 5); g.fillRect(0, 43, 512, 5);
+    for (let x = 30; x < 512; x += 120) { // a painted panel: blue cloud scrolls around a flower
+      g.fillStyle = 'rgba(255,250,240,0.85)'; g.fillRect(x - 26, 10, 92, 28);
+      g.strokeStyle = '#3f7fe0'; g.lineWidth = 3;
+      for (const dx of [-8, 48]) { g.beginPath(); g.arc(x + dx, 24, 7, 0, Math.PI * 1.5); g.stroke(); }
+      g.fillStyle = '#e2445c'; for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2; g.beginPath(); g.arc(x + 20 + Math.cos(a) * 6, 24 + Math.sin(a) * 6, 5, 0, 7); g.fill(); }
+      g.fillStyle = '#f1b53c'; g.beginPath(); g.arc(x + 20, 24, 4, 0, 7); g.fill();
+      g.fillStyle = '#3f9a4a'; g.beginPath(); g.ellipse(x + 2, 30, 6, 3, 0.4, 0, 7); g.fill(); g.beginPath(); g.ellipse(x + 38, 30, 6, 3, -0.4, 0, 7); g.fill();
+    }
+  });
+  t.repeat.set(Math.max(1, w / 6), 1);
+  const m = new THREE.MeshToonMaterial({ map: t, gradientMap: gradMap() });
+  _frieze.set(key, m); return m;
+}
+
 function stripeMat(color) {
   const t = canvasTex(128, 32, (g, w, h) => {
     for (let x = 0; x < w; x += 16) { g.fillStyle = (x / 16) % 2 ? '#f7efe2' : color; g.fillRect(x, 0, 16, h); }
@@ -143,17 +165,31 @@ function makeGlowMats() {
   glow.candle = new THREE.MeshToonMaterial({ color: 0xffd36a, gradientMap: gradMap(), emissive: 0xffb040, emissiveIntensity: 1.2 });
 }
 
+const _lanternGeo = new Map();
 export function makeLantern(r = 0.42) {
-  const g = new THREE.Group();
-  const body = mesh(new THREE.SphereGeometry(r, 12, 10), glow.lantern, true, false);
-  body.scale.y = 1.12; g.add(body);
-  const capGeo = new THREE.CylinderGeometry(r * 0.55, r * 0.55, r * 0.25, 10);
-  const top = mesh(capGeo, toon(C.gold)); top.position.y = r * 1.1; g.add(top);
-  const bot = mesh(capGeo, toon(C.gold)); bot.position.y = -r * 1.1; g.add(bot);
-  const tassel = mesh(new THREE.CylinderGeometry(r * 0.1, r * 0.22, r * 0.9, 6), toon(C.gold));
-  tassel.position.y = -r * 1.7; g.add(tassel);
-  const str = mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.7, 4), toon(C.dark));
-  str.position.y = r * 1.1 + 0.35; g.add(str);
+  if (!_lanternGeo.has(r)) {
+    const ribs = [];
+    for (let k = 0; k < 6; k++) ribs.push(new THREE.TorusGeometry(r * 1.01, r * 0.025, 3, 18).scale(1, 1.12, 1).rotateY((k / 6) * Math.PI));
+    const caps = [
+      new THREE.CylinderGeometry(r * 0.5, r * 0.6, r * 0.18, 12).translate(0, r * 1.08, 0),
+      new THREE.CylinderGeometry(r * 0.38, r * 0.5, r * 0.14, 12).translate(0, r * 1.22, 0),
+      new THREE.CylinderGeometry(r * 0.6, r * 0.5, r * 0.18, 12).translate(0, -r * 1.08, 0),
+      new THREE.SphereGeometry(r * 0.12, 8, 6).translate(0, -r * 1.32, 0),
+    ];
+    const strands = [];
+    for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2; strands.push(new THREE.CylinderGeometry(r * 0.035, r * 0.05, r * 1.0, 4).translate(Math.cos(a) * r * 0.06, -r * 1.85, Math.sin(a) * r * 0.06).rotateZ(Math.cos(a) * 0.05)); }
+    _lanternGeo.set(r, {
+      body: new THREE.SphereGeometry(r, 16, 12).scale(1, 1.12, 1),
+      ribs: mergeGeometries(ribs), caps: mergeGeometries(caps), tassel: mergeGeometries(strands),
+      str: new THREE.CylinderGeometry(0.02, 0.02, 0.7, 4).translate(0, r * 1.25 + 0.35, 0),
+    });
+  }
+  const G = _lanternGeo.get(r), g = new THREE.Group();
+  g.add(mesh(G.body, glow.lantern, true, false));
+  g.add(mesh(G.ribs, toon(0xb8862a), false, false));
+  g.add(mesh(G.caps, toon(C.gold), false, false));
+  g.add(mesh(G.tassel, toon(C.red), false, false));
+  g.add(mesh(G.str, toon(C.dark), false, false));
   return g;
 }
 
@@ -273,8 +309,19 @@ export function makeHouse(o = {}) {
   if (o.plaster) { // plastered walls keep a stone plinth
     g.add(box(w + 0.04, 0.9, d + 0.04, stoneMat(w / 5, 0.2, o.tint ?? 0xffffff), 0, base + 0.45, 0));
   }
-  // painted frieze under the eaves
-  g.add(box(w - 0.2, 0.4, 0.14, toon(o.accent ?? C.pinkSoft), 0, T - 0.25, fz + 0.07));
+  // painted frieze under the eaves: clouds and flowers on a coloured band
+  g.add(box(w - 0.2, 0.4, 0.14, friezeMat(o.accent ?? C.pinkSoft, w), 0, T - 0.25, fz + 0.07));
+  // little wooden brackets carrying the eave
+  { const br = []; for (let x = -w / 2 + 0.5; x <= w / 2 - 0.4; x += 0.9) br.push(new THREE.BoxGeometry(0.16, 0.16, 0.42).translate(x, T - 0.02, fz + 0.24), new THREE.BoxGeometry(0.1, 0.1, 0.22).translate(x, T - 0.15, fz + 0.14));
+    g.add(mesh(mergeGeometries(br), toon(C.wood))); }
+  // granite quoins at the front corners
+  { const q = [];
+    for (let y = base + 0.25, k = 0; y < T - 0.6; y += 0.5, k++) for (const sx of [-1, 1]) {
+      const lw = k % 2 ? 0.55 : 0.32;
+      q.push(new THREE.BoxGeometry(lw, 0.44, 0.06).translate(sx * (w / 2 - lw / 2 + 0.02), y, fz + 0.03));
+      q.push(new THREE.BoxGeometry(0.06, 0.44, k % 2 ? 0.32 : 0.55).translate(sx * (w / 2 + 0.03), y, fz - (k % 2 ? 0.16 : 0.27)));
+    }
+    g.add(mesh(mergeGeometries(q), toon(0xd8d0c2))); }
   g.add(box(w - 0.2, 0.07, 0.16, toon(C.teal), 0, T - 0.48, fz + 0.08));
   // door
   g.add(box(2.3, 2.7, 0.16, toon(o.accent2 ?? C.pink), 0, base + 1.35, fz + 0.05));
@@ -284,6 +331,16 @@ export function makeHouse(o = {}) {
   const fu = mesh(new THREE.PlaneGeometry(0.62, 0.62), textMat('福', true), false, false);
   fu.position.set(0, base + 1.55, fz + 0.17); fu.rotation.z = Math.PI / 4; g.add(fu);
   g.add(box(2.6, 0.2, 0.9, toon(C.cream), 0, 0.1, fz + 0.75));
+  // granite door frame, threshold, a second step and brass knockers
+  const granite = toon(0xd8d0c2);
+  g.add(box(2.9, 0.32, 0.24, granite, 0, base + 2.84, fz + 0.1));
+  for (const sx of [-1, 1]) g.add(box(0.26, 2.7, 0.22, granite, sx * 1.29, base + 1.35, fz + 0.09));
+  g.add(box(2.4, 0.16, 0.3, granite, 0, base + 0.08, fz + 0.18));
+  g.add(box(3.0, 0.12, 0.5, toon(0xcfc6b6), 0, 0.06, fz + 1.35));
+  for (const sx of [-1, 1]) {
+    const plate = mesh(new THREE.CircleGeometry(0.09, 10), toon(C.gold), false, false); plate.position.set(sx * 0.2, base + 1.3, fz + 0.205); g.add(plate);
+    const ring = mesh(new THREE.TorusGeometry(0.08, 0.018, 4, 12), toon(0xc8902a), false, false); ring.position.set(sx * 0.2, base + 1.2, fz + 0.215); g.add(ring);
+  }
   // windows: square lattice, round moon windows, and an upper row on tall houses
   const winY = o.upper ? base + 1.6 : base + wallH * 0.52;
   if (w >= 7) {
@@ -294,10 +351,18 @@ export function makeHouse(o = {}) {
         g.add(mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.16, 20).rotateX(Math.PI / 2).translate(x, winY, fz + 0.05), glow.window));
         for (const k of [-1, 1]) g.add(box(0.05, 1.1, 0.2, toon(C.dark), x + k * 0.2, winY, fz + 0.06));
         g.add(box(1.1, 0.05, 0.2, toon(C.dark), x, winY, fz + 0.06));
+        const ring = mesh(new THREE.TorusGeometry(0.69, 0.06, 5, 28), granite, false, false); ring.position.set(x, winY, fz + 0.12); g.add(ring);
       } else {
         g.add(box(1.4, 1.4, 0.12, toon(C.pink), x, winY, fz + 0.04));
         g.add(box(1.05, 1.05, 0.18, glow.window, x, winY, fz + 0.05));
-        for (const k of [-1, 0, 1]) g.add(box(0.06, 1.05, 0.22, toon(C.dark), x + k * 0.3, winY, fz + 0.05));
+        // 冰裂 / grid lattice and a stone sill
+        const lat = [];
+        for (const k of [-1, 0, 1]) lat.push(new THREE.BoxGeometry(0.05, 1.05, 0.06).translate(x + k * 0.3, winY, fz + 0.16));
+        for (const k of [-1, 0, 1]) lat.push(new THREE.BoxGeometry(1.05, 0.05, 0.06).translate(x, winY + k * 0.3, fz + 0.16));
+        lat.push(new THREE.BoxGeometry(0.3, 0.3, 0.05).translate(x, winY, fz + 0.17));
+        g.add(mesh(mergeGeometries(lat), toon(C.dark)));
+        g.add(box(0.26, 0.26, 0.06, toon(C.red), x, winY, fz + 0.18));
+        g.add(box(1.6, 0.12, 0.3, granite, x, winY - 0.76, fz + 0.12));
       }
       if (o.upper) {
         for (const k of [-1, 1]) {
@@ -368,12 +433,16 @@ export function makeMandarin(s = 1) {
       band: new THREE.CylinderGeometry(0.44, 0.44, 0.14, 10).translate(0, 0.42, 0),
       trunk: new THREE.CylinderGeometry(0.06, 0.08, 0.5, 5).translate(0, 0.8, 0),
       fol: new THREE.IcosahedronGeometry(0.85, 1).scale(1, 0.95, 1).translate(0, 1.45, 0),
+      fol2: mergeGeometries([0, 2.1, 4.2].map((a) => new THREE.IcosahedronGeometry(0.4, 1).translate(Math.cos(a) * 0.5, 1.85, Math.sin(a) * 0.5))),
+      packets: mergeGeometries([0.6, 2.7, 4.8].map((a) => new THREE.BoxGeometry(0.14, 0.22, 0.03).rotateY(-a).translate(Math.cos(a) * 0.88, 1.25, Math.sin(a) * 0.88))),
+      rim: new THREE.TorusGeometry(0.42, 0.04, 4, 14).rotateX(Math.PI / 2).translate(0, 0.6, 0),
       or: mergeGeometries(ors),
     };
   }
   const g = new THREE.Group();
   g.add(mesh(_mand.pot, toon(C.terracotta)), mesh(_mand.band, toon(C.red)), mesh(_mand.trunk, toon(C.wood)));
-  g.add(mesh(_mand.fol, toon(C.leaf, { flatShading: true })), mesh(_mand.or, toon(C.orange)));
+  g.add(mesh(_mand.fol, toon(C.leaf, { flatShading: true })), mesh(_mand.fol2, toon(0x5cb35a, { flatShading: true })), mesh(_mand.or, toon(C.orange)));
+  g.add(mesh(_mand.packets, toon(C.red), false, false), mesh(_mand.rim, toon(0xa8502e)));
   g.rotation.y = Math.random() * 6.28;
   g.scale.setScalar(s);
   return g;
@@ -407,11 +476,31 @@ export function makeFlowers(kind = 'peach', s = 1) {
 }
 
 function makeBanyan(s = 1) {
-  const g = new THREE.Group();
-  g.add(mesh(new THREE.CylinderGeometry(0.5, 0.9, 4, 7).translate(0, 2, 0), toon(0x6b5444)));
-  const parts = [];
-  for (let i = 0; i < 7; i++) parts.push(new THREE.IcosahedronGeometry(rnd(1.8, 2.6), 0).translate(rnd(-2.4, 2.4), rnd(4.2, 6), rnd(-2.4, 2.4)));
-  g.add(mesh(mergeGeometries(parts), toon(0x3f8f55, { flatShading: true })));
+  const g = new THREE.Group(), bark = toon(0x6b5444);
+  g.add(mesh(new THREE.CylinderGeometry(0.45, 1.0, 4, 9).translate(0, 2, 0), bark));
+  for (let k = 0; k < 4; k++) { // buttress roots
+    const a = k * 1.57 + rnd(-0.3, 0.3);
+    g.add(tube([V(Math.cos(a) * 0.5, 0.9, Math.sin(a) * 0.5), V(Math.cos(a) * 1.1, 0.3, Math.sin(a) * 1.1), V(Math.cos(a) * 1.5, 0.02, Math.sin(a) * 1.5)], 0.18, bark));
+  }
+  const tips = [];
+  for (let k = 0; k < 5; k++) { // branches
+    const a = k * 1.26 + rnd(-0.3, 0.3), L = rnd(1.8, 2.6), tip = V(Math.cos(a) * L, rnd(4.6, 5.6), Math.sin(a) * L);
+    g.add(tube([V(0, 3.4, 0), V(Math.cos(a) * L * 0.5, 4.3, Math.sin(a) * L * 0.5), tip], 0.16, bark)); tips.push(tip);
+  }
+  const roots = [];
+  for (let k = 0; k < 9; k++) { const t = tips[k % tips.length], h = rnd(1.6, 3.2); roots.push(new THREE.CylinderGeometry(0.025, 0.035, h, 3).translate(t.x * rnd(0.5, 1) + rnd(-0.3, 0.3), t.y - h / 2 - 0.3, t.z * rnd(0.5, 1) + rnd(-0.3, 0.3))); }
+  g.add(mesh(mergeGeometries(roots), toon(0x7a6450)));
+  const dark = [], light = [];
+  for (const t of tips) {
+    dark.push(new THREE.IcosahedronGeometry(rnd(1.5, 2.1), 1).translate(t.x, t.y + 0.6, t.z));
+    light.push(new THREE.IcosahedronGeometry(rnd(0.9, 1.3), 1).translate(t.x * 1.05 + rnd(-0.4, 0.4), t.y + 1.5, t.z * 1.05 + rnd(-0.4, 0.4)));
+  }
+  dark.push(new THREE.IcosahedronGeometry(2.4, 1).translate(0, 6.2, 0));
+  g.add(mesh(mergeGeometries(dark), toon(0x3f8f55, { flatShading: true })));
+  g.add(mesh(mergeGeometries(light), toon(0x62b36a, { flatShading: true })));
+  // red wishing ribbon round the trunk
+  g.add(mesh(new THREE.TorusGeometry(0.62, 0.06, 5, 16).rotateX(Math.PI / 2).translate(0, 1.6, 0), toon(C.red)));
+  for (const sx of [-1, 1]) { const tail = box(0.1, 0.7, 0.02, toon(C.red), sx * 0.12, 1.25, 0.66); tail.rotation.z = sx * 0.2; g.add(tail); }
   g.scale.setScalar(s);
   return g;
 }
@@ -514,6 +603,27 @@ function makeStall(color, kind) {
   const aw = box(W + 0.5, 0.08, D + 0.7, sm, 0, H + 0.1, 0); aw.rotation.x = 0.14; g.add(aw);
   g.add(box(W + 0.5, 0.38, 0.05, sm, 0, H - 0.2, D / 2 + 0.36));
   g.add(box(W - 0.4, 0.75, 1.1, wood, 0, 0.38, 0.25));
+  // pennants along the front and sides of the awning
+  const pen = [[], []];
+  const tri = (x, z, ry) => new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(-0.17, 0), new THREE.Vector2(0.17, 0), new THREE.Vector2(0, -0.32)])).rotateY(ry).translate(x, H - 0.38, z);
+  let k = 0;
+  for (let x = -W / 2 - 0.08; x <= W / 2 + 0.1; x += 0.36) pen[k++ % 2].push(tri(x, D / 2 + 0.38, 0));
+  for (const sx of [-1, 1]) for (let z = -D / 2 + 0.1; z <= D / 2 + 0.2; z += 0.36) pen[k++ % 2].push(tri(sx * (W / 2 + 0.26), z, Math.PI / 2));
+  g.add(mesh(mergeGeometries(pen[0]), toon(new THREE.Color(color).getHex(), { side: THREE.DoubleSide }), false, false));
+  g.add(mesh(mergeGeometries(pen[1]), toon(0xfbf3e4, { side: THREE.DoubleSide }), false, false));
+  // red cloth over the counter front, with a gold hem
+  g.add(box(W - 0.3, 0.5, 0.03, toon(C.red), 0, 0.5, 0.82));
+  g.add(box(W - 0.3, 0.06, 0.035, toon(C.gold), 0, 0.27, 0.83));
+  g.add(box(W - 0.3, 0.04, 1.14, toon(C.red), 0, 0.765, 0.25));
+  // the stall's name on a hanging wooden sign
+  const SIGN = { mandarin: '年桔', peach: '桃花', lantern: '花灯', kueh: '红桃粿', narc: '水仙', couplet: '春联', candy: '糖果', firecracker: '炮仗', pinwheel: '风车', mum: '菊花', fruit: '潮州柑' };
+  if (SIGN[kind]) {
+    const txt = SIGN[kind], sign = mesh(new THREE.PlaneGeometry(0.38, 0.3 * txt.length + 0.16), textMat(txt, true, '#6e4430', '#f6cf62'), false, false);
+    sign.position.set(-W / 2 + 0.05, H - 0.95 - 0.15 * txt.length, D / 2 + 0.12); g.add(sign);
+  }
+  // crates and a basket behind the counter
+  g.add(box(0.6, 0.45, 0.5, toon(0x9a6a40), W / 2 - 0.55, 0.23, -0.85), box(0.5, 0.35, 0.45, toon(0x8a5a36), W / 2 - 0.6, 0.63, -0.85));
+  g.add(mesh(new THREE.CylinderGeometry(0.3, 0.24, 0.4, 10).translate(-W / 2 + 0.55, 0.2, -0.9), toon(0xc9a060)));
   const items = [], trees = [];
   stallGoods(kind, g, items, trees, W, D, H);
   return { group: g, items, trees, kind, standLocal: V(0, 0, -0.75), frontLocal: V(0, 0, D / 2 + 2.4) };
@@ -846,15 +956,6 @@ export function buildTown(scene) {
   };
   for (const x of [-28, -21, -14, 14, 21, 28]) addStall(x, 9.4, 0);
   for (const x of [-28, -21, -14, -7, 0, 7, 14, 21, 28]) addStall(x, 18.3, Math.PI);
-
-  // lantern string over the street
-  const wireMat = toon(C.dark);
-  for (const x of [-34, 0, 34]) { const p = mesh(new THREE.CylinderGeometry(0.1, 0.12, 5.2, 6), toon(C.red)); p.position.set(x, 2.6, 13.6); scene.add(p); }
-  scene.add(tube([V(-34, 5.1, 13.6), V(-17, 4.5, 13.6), V(0, 5.1, 13.6), V(17, 4.5, 13.6), V(34, 5.1, 13.6)], 0.03, wireMat));
-  for (let x = -32; x <= 32; x += 2.6) {
-    const sag = 4.5 + Math.pow(Math.abs(((x % 34) + 34) % 34 - 17) / 17, 2) * 0.6;
-    const l = makeLantern(0.28); l.position.set(x, sag - 0.55, 13.6); scene.add(l);
-  }
 
   // drum (未时)
   const drum = new THREE.Group();

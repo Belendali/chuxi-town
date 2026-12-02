@@ -32,12 +32,14 @@ export function buildFestival(scene) {
   const wire = [];
   const bodies = COLORS.map(() => []), caps = [], tassels = [], bulbs = [];
   const sphere = new THREE.SphereGeometry(1, 12, 9), drum = new THREE.CylinderGeometry(1, 1, 1.6, 10);
+  let li = 0;
   for (const [a, b] of lines) {
     const pts = [];
     for (let k = 0; k <= 10; k++) pts.push(sag(a, b, k / 10, 0.7));
     wire.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 12, 0.018, 3));
     for (let k = 0; k < 14; k++) { const p = sag(a, b, (k + 0.5) / 14, 0.7); bulbs.push(p.add(V(0, -0.05, 0))); }
-    for (const t of [0.1, 0.22, 0.78, 0.9]) { // keep the middle of the street clear for the dragon and the floats
+    // one lantern per string, alternating sides, so the stalls below stay in view
+    for (const t of li++ % 2 ? [0.12] : [0.88]) {
       const p = sag(a, b, t, 0.7), r = rnd(0.2, 0.32), ci = Math.floor(rnd(0, COLORS.length)), shape = Math.random();
       const y = p.y - 0.45 - r;
       const geo = (shape < 0.6 ? sphere.clone().scale(r, r * 1.08, r) : shape < 0.85 ? drum.clone().scale(r * 0.9, r, r * 0.9) : sphere.clone().scale(r * 0.8, r * 1.5, r * 0.8)).translate(p.x, y, p.z);
