@@ -133,6 +133,7 @@ function makeGlowMats() {
   glow.lantern = new THREE.MeshToonMaterial({ color: 0xe0302a, gradientMap: gradMap(), emissive: 0xff3a14, emissiveIntensity: 0 });
   glow.window = new THREE.MeshToonMaterial({ color: 0x3fae9a, gradientMap: gradMap(), emissive: 0xffa040, emissiveIntensity: 0 });
   glow.fire = new THREE.MeshToonMaterial({ color: 0xff7a2a, gradientMap: gradMap(), emissive: 0xff6a1a, emissiveIntensity: 0.4 });
+  glow.lamp = new THREE.MeshToonMaterial({ color: 0xf6e2b0, gradientMap: gradMap(), emissive: 0xffb050, emissiveIntensity: 0 });
   glow.candle = new THREE.MeshToonMaterial({ color: 0xffd36a, gradientMap: gradMap(), emissive: 0xffb040, emissiveIntensity: 1.2 });
 }
 
@@ -537,6 +538,116 @@ function makeGround() {
   return m;
 }
 
+// 条石: long granite slabs in staggered rows, a little moss in the joints. `rx, ry` = tiles across the surface.
+let _slabTex;
+const slabCache = new Map();
+export function slabMat(rx, ry) {
+  if (!_slabTex) {
+    _slabTex = canvasTex(256, 256, (g, w, h) => {
+      g.fillStyle = '#ab9c90'; g.fillRect(0, 0, w, h);
+      const tones = [[222, 210, 194], [214, 203, 192], [228, 214, 198], [206, 196, 190], [218, 200, 192]];
+      for (let y = 0; y < h; y += 32) {
+        let x = -rnd(0, 60);
+        while (x < w) {
+          const sw = rnd(48, 112), [r, gg, b] = tones[Math.floor(rnd(0, tones.length))], s = rnd(-8, 8);
+          g.fillStyle = `rgb(${r + s},${gg + s},${b + s})`; g.fillRect(x + 1.5, y + 1.5, sw - 3, 29);
+          g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(x + 1.5, y + 1.5, sw - 3, 2);
+          for (let k = 0; k < 6; k++) { g.fillStyle = `rgba(90,80,70,${rnd(0.04, 0.12)})`; g.fillRect(x + rnd(4, sw - 6), y + rnd(4, 26), rnd(2, 6), 1.5); }
+          x += sw;
+        }
+        for (let k = 0; k < 5; k++) { g.fillStyle = `rgba(110,150,90,${rnd(0.25, 0.5)})`; g.fillRect(rnd(0, w), y + rnd(-1, 1), rnd(4, 14), 2.5); }
+      }
+    });
+  }
+  const k = rx.toFixed(1) + '|' + ry.toFixed(1);
+  if (!slabCache.has(k)) { const t = _slabTex.clone(); t.needsUpdate = true; t.repeat.set(rx, ry); slabCache.set(k, toon(0xffffff, { unique: true, map: t })); }
+  return slabCache.get(k);
+}
+// a flat slab path from a to b (world xz), `y` keeps overlapping paths from fighting
+function path(scene, a, b, wdt = 2, y = 0.05) {
+  const L = Math.hypot(b.x - a.x, b.z - a.z);
+  if (L < 0.5) return;
+  const m = mesh(new THREE.BoxGeometry(wdt, 0.04, L + wdt * 0.6), slabMat(wdt / 4, (L + wdt * 0.6) / 4), false, true);
+  m.position.set((a.x + b.x) / 2, y - 0.02, (a.z + b.z) / 2); m.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
+  scene.add(m);
+}
+
+// 宫灯 street lamp on a post with a bracket
+export function makeStreetLamp() {
+  const g = new THREE.Group(), post = toon(0x5a2e26), red = toon(C.red), gold = toon(C.gold);
+  g.add(box(0.6, 0.3, 0.6, toon(0xb9b0a4), 0, 0.15, 0));
+  g.add(mesh(new THREE.CylinderGeometry(0.09, 0.12, 3.4, 6).translate(0, 1.85, 0), post));
+  g.add(box(1.0, 0.1, 0.1, post, 0.4, 3.35, 0));
+  g.add(mesh(new THREE.ConeGeometry(0.12, 0.25, 6).translate(0, 3.65, 0), gold));
+  const lamp = new THREE.Group(); lamp.position.set(0.8, 2.7, 0); g.add(lamp);
+  lamp.add(mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.5, 4).translate(0, 0.55, 0), toon(C.dark)));
+  lamp.add(mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.55, 6), glow.lamp, false, false));
+  lamp.add(mesh(new THREE.CylinderGeometry(0.2, 0.36, 0.14, 6).translate(0, 0.34, 0), red));
+  lamp.add(mesh(new THREE.CylinderGeometry(0.36, 0.2, 0.12, 6).translate(0, -0.33, 0), red));
+  for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; lamp.add(mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.55, 3).translate(Math.cos(a) * 0.3, 0, Math.sin(a) * 0.3), red, false, false)); }
+  lamp.add(mesh(new THREE.CylinderGeometry(0.03, 0.08, 0.4, 5).translate(0, -0.6, 0), toon(C.red)));
+  return g;
+}
+
+// 年画 for the old painting seller
+function paintingTex(kind) {
+  return canvasTex(128, 224, (g, w, h) => {
+    g.fillStyle = kind === 'fu' ? '#d42a26' : '#f4ead6'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = kind === 'fu' ? '#f1c25a' : '#c9302c'; g.lineWidth = 5; g.strokeRect(6, 6, w - 12, h - 12);
+    if (kind === 'baby') { // a chubby child hugging a carp: 连年有余
+      g.fillStyle = '#ff8a1e'; g.beginPath(); g.ellipse(64, 150, 40, 22, -0.3, 0, 6.28); g.fill();
+      g.beginPath(); g.moveTo(100, 132); g.lineTo(118, 112); g.lineTo(116, 150); g.fill();
+      g.fillStyle = '#d9302c'; g.beginPath(); g.ellipse(64, 112, 30, 34, 0, 0, 6.28); g.fill();
+      g.fillStyle = '#f6d2b4'; g.beginPath(); g.arc(64, 64, 26, 0, 6.28); g.fill();
+      g.fillStyle = '#1d1820'; g.beginPath(); g.arc(64, 44, 18, Math.PI, 0); g.fill();
+      g.fillStyle = '#f28a8a'; g.beginPath(); g.arc(52, 72, 5, 0, 6.28); g.arc(76, 72, 5, 0, 6.28); g.fill();
+      g.fillStyle = '#4f9a5a'; g.beginPath(); g.ellipse(36, 196, 26, 10, 0.3, 0, 6.28); g.ellipse(94, 198, 24, 9, -0.3, 0, 6.28); g.fill();
+      g.fillStyle = '#f27fae'; g.beginPath(); g.ellipse(64, 192, 12, 16, 0, 0, 6.28); g.fill();
+    } else if (kind === 'god') { // a door guardian
+      g.fillStyle = '#2a5a9a'; g.beginPath(); g.moveTo(64, 70); g.lineTo(108, 206); g.lineTo(20, 206); g.fill();
+      g.fillStyle = '#d9302c'; g.fillRect(30, 110, 68, 20);
+      g.fillStyle = '#f1c25a'; g.fillRect(58, 74, 12, 120);
+      g.fillStyle = '#e9b48a'; g.beginPath(); g.arc(64, 56, 22, 0, 6.28); g.fill();
+      g.fillStyle = '#1d1820'; g.beginPath(); g.moveTo(46, 62); g.lineTo(64, 100); g.lineTo(82, 62); g.fill(); g.fillRect(42, 30, 44, 10);
+    } else if (kind === 'shan') { // ink landscape
+      for (const [x, y, s, a] of [[40, 120, 46, 0.35], [92, 100, 52, 0.5], [64, 160, 60, 0.7]]) {
+        const gr = g.createLinearGradient(0, y - s, 0, y + s * 0.5); gr.addColorStop(0, `rgba(40,50,70,${a})`); gr.addColorStop(1, 'rgba(40,50,70,0)');
+        g.fillStyle = gr; g.beginPath(); g.moveTo(x - s, y + s * 0.5); g.quadraticCurveTo(x - s * 0.2, y - s * 1.2, x, y - s); g.quadraticCurveTo(x + s * 0.3, y - s * 0.8, x + s, y + s * 0.5); g.fill();
+      }
+      g.fillStyle = '#2b2622'; g.fillRect(56, 196, 20, 3); g.fillRect(64, 186, 2, 10);
+      g.fillStyle = '#d9302c'; g.fillRect(100, 24, 10, 12);
+    } else if (kind === 'plum') {
+      g.strokeStyle = '#3a2a22'; g.lineWidth = 5; g.beginPath(); g.moveTo(20, 210); g.quadraticCurveTo(60, 140, 50, 90); g.quadraticCurveTo(46, 50, 100, 30); g.stroke();
+      g.lineWidth = 3; g.beginPath(); g.moveTo(54, 120); g.lineTo(100, 100); g.moveTo(48, 70); g.lineTo(20, 50); g.stroke();
+      g.fillStyle = '#f27fae'; for (let i = 0; i < 26; i++) { g.beginPath(); g.arc(rnd(20, 108), rnd(26, 150), rnd(3, 6), 0, 6.28); g.fill(); }
+    } else {
+      g.fillStyle = '#f1c25a'; g.font = '96px "Ma Shan Zheng", serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('福', 64, 112);
+    }
+  }, false);
+}
+function makePainter() {
+  const g = new THREE.Group(), wood = toon(C.wood);
+  for (const x of [-1.9, 1.9]) g.add(mesh(new THREE.CylinderGeometry(0.05, 0.06, 2.5, 5).translate(x, 1.25, -0.6), wood));
+  g.add(tube([V(-1.9, 2.35, -0.6), V(0, 2.25, -0.6), V(1.9, 2.35, -0.6)], 0.02, toon(C.dark)));
+  ['baby', 'shan', 'fu', 'god', 'plum'].forEach((k, i) => {
+    const x = -1.5 + i * 0.75, y = 1.55;
+    const p = mesh(new THREE.PlaneGeometry(0.62, 1.08), toon(0xffffff, { unique: true, map: paintingTex(k), side: THREE.DoubleSide }), false, false);
+    p.position.set(x, y, -0.58); p.rotation.y = rnd(-0.06, 0.06); g.add(p);
+    for (const dy of [0.56, -0.56]) g.add(mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.7, 5).rotateZ(Math.PI / 2).translate(x, y + dy, -0.56), toon(0x7a3a26)));
+  });
+  // low table with rolled scrolls, a stool, and a paper parasol
+  g.add(box(1.6, 0.5, 0.7, wood, 0.9, 0.25, 0.55));
+  const rolls = [];
+  for (let i = 0; i < 6; i++) rolls.push(new THREE.CylinderGeometry(0.07, 0.07, 0.65, 6).rotateZ(Math.PI / 2).rotateY(rnd(-0.3, 0.3)).translate(0.5 + (i % 3) * 0.38, 0.57 + Math.floor(i / 3) * 0.13, 0.4 + (i % 2) * 0.2));
+  g.add(mesh(mergeGeometries(rolls), toon(0xf4ead6)));
+  g.add(mesh(new THREE.CylinderGeometry(0.25, 0.22, 0.42, 8).translate(-0.6, 0.21, 0.3), wood));
+  g.add(mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.7, 4).translate(-1.3, 1.35, 0.6), wood));
+  const para = mesh(new THREE.ConeGeometry(1.5, 0.55, 14, 1, true).translate(-1.3, 2.8, 0.6), toon(0xd9302c, { side: THREE.DoubleSide }));
+  g.add(para);
+  g.add(mesh(new THREE.TorusGeometry(1.48, 0.04, 4, 20).rotateX(Math.PI / 2).translate(-1.3, 2.53, 0.6), toon(C.gold)));
+  return { group: g, seatLocal: V(-0.6, 0, 0.3), calloutLocal: V(-0.6, 3.2, 0.4) };
+}
+
 function pavingMat() {
   const t = canvasTex(256, 256, (g, w, h) => {
     g.fillStyle = '#e9d9c4'; g.fillRect(0, 0, w, h);
@@ -553,8 +664,10 @@ function pavingMat() {
 export function buildTown(scene) {
   makeGlowMats();
   const town = { houses: [], stalls: [], lights: [] };
-  const plaza = box(26, 0.08, 13.5, pavingMat(), 0, 0.04, 2); plaza.castShadow = false; scene.add(plaza);
-  const street = box(76, 0.06, 4.2, pavingMat(), 0, 0.03, 13.1); street.castShadow = false; scene.add(street);
+  const plaza = box(26, 0.08, 13.5, slabMat(6.5, 3.4), 0, 0.04, 2); plaza.castShadow = false; scene.add(plaza);
+  // a ring of darker kerb stones around the plaza
+  for (const [x, z, w, d] of [[0, -4.85, 26.4, 0.3], [0, 8.85, 26.4, 0.3], [-13.1, 2, 0.3, 14], [13.1, 2, 0.3, 14]]) { const k = box(w, 0.1, d, toon(0xb3a69a), x, 0.05, z); k.castShadow = false; scene.add(k); }
+  const street = box(76, 0.06, 4.2, slabMat(19, 1.05), 0, 0.03, 13.1); street.castShadow = false; scene.add(street);
 
   const addHouse = (x, z, o, route = []) => {
     const h = makeHouse(o);
@@ -665,6 +778,15 @@ export function buildTown(scene) {
   scene.add(cy);
   town.courtyard = { center: tc, seats, area: { x: [cx0 + 0.8, cx1 - 0.8], z: [cz0 + 0.6, -6] }, gate: V(-22, 0, -4.2) };
 
+  // lanes between the houses, and a short path from every door to its lane
+  for (const [a, b] of [[[-36, -4.6], [36, -4.6]], [[-33, -23.8], [34, -23.8]], [[-12.5, -23.8], [-12.5, -4.6]], [[12.5, -23.8], [12.5, -4.6]], [[26.7, -23.8], [26.7, -4.6]]])
+    path(scene, V(a[0], 0, a[1]), V(b[0], 0, b[1]), 2.1, 0.05);
+  for (const h of town.houses) {
+    if (h === L1) continue;
+    const to = h.route.length ? h.route[0] : V(h.door.x, 0, -4.6);
+    path(scene, h.door, V(to.x, 0, to.z), 1.4, 0.045);
+  }
+
   // bathing tub in front of R1
   const tub = new THREE.Group();
   tub.add(mesh(new THREE.CylinderGeometry(1.15, 0.95, 0.8, 18, 1, true).translate(0, 0.4, 0), toon(0xa0683e, { side: THREE.DoubleSide })));
@@ -715,6 +837,16 @@ export function buildTown(scene) {
     const t = makeBanyan(s); t.position.set(x, 0, z); t.rotation.y = rnd(0, 6); scene.add(t);
   }
 
+  // street lamps along the lanes and the street
+  town.lamps = [];
+  for (const [x, z, ry] of [[-30, -3.2, 0], [-17, -3.2, 0], [30, -3.2, Math.PI], [19.5, -3.2, Math.PI], [-13.9, -13, -Math.PI / 2], [13.9, -18, Math.PI / 2], [-22, -22.3, 0], [4, -22.4, 0], [22, -22.3, Math.PI], [-14, 8.4, 0], [14, 8.4, Math.PI], [-37, 12.8, 0], [37, 12.8, Math.PI]]) {
+    const l = makeStreetLamp(); l.position.set(x, 0, z); l.rotation.y = ry; scene.add(l); town.lamps.push(l);
+  }
+  // the old man's New Year painting stand, between the plaza and the street
+  const painter = makePainter();
+  painter.group.position.set(-11, 0, 3); painter.group.rotation.y = Math.PI / 2; scene.add(painter.group); painter.group.updateMatrixWorld(true);
+  town.painter = { group: painter.group, seat: painter.group.localToWorld(painter.seatLocal.clone()), callout: painter.group.localToWorld(painter.calloutLocal.clone()) };
+
   // a well, bamboo groves and a wood pile between the houses
   const well = new THREE.Group();
   well.add(mesh(new THREE.CylinderGeometry(0.9, 1, 0.8, 12, 1, true).translate(0, 0.4, 0), stoneMat(1, 0.3, 0xf2ece4)));
@@ -723,7 +855,7 @@ export function buildTown(scene) {
   for (const sx of [-1, 1]) well.add(box(0.12, 1.9, 0.12, toon(C.wood), sx * 0.95, 0.95, 0));
   well.add(box(2.3, 0.12, 0.16, toon(C.wood), 0, 1.9, 0));
   well.add(mesh(new THREE.CylinderGeometry(0.2, 0.17, 0.35, 8).translate(0.3, 0.98, 0.55), toon(0x8a6a3a)));
-  well.position.set(-6.4, 0, -25.6); scene.add(well);
+  well.position.set(-6.4, 0, -26.4); scene.add(well);
   const bamboo = (x, z, n = 9) => {
     const b = new THREE.Group(), stems = [], leaves = [];
     for (let i = 0; i < n; i++) {

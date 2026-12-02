@@ -6,7 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { buildTown, glow, makeMandarin, makeLantern, V } from './town.js';
-import { Agent } from './people.js';
+import { Agent, makeFigure } from './people.js';
 import { Sparks, Smoke, Scraps } from './fx.js';
 import { Parade } from './parade.js';
 import { SHICHEN } from './shichen.js';
@@ -98,6 +98,94 @@ const vendors = [];
 for (let i = 0; i < 9; i++) { const a = new Agent(homes[1 + (i % (homes.length - 1))], false); a.vendor = true; vendors.push(a); agents.push(a); }
 agents.forEach((a) => scene.add(a.g));
 const family = agents.filter((a) => a.home === town.L1);
+
+// ---------- kids running through town (outside the schedule) ----------
+const LOOPS = [
+  [[-12.5, 11.8], [12.5, 11.8], [12.5, -4.6], [-12.5, -4.6]],
+  [[-30, 12.4], [-12.5, 12.4], [-12.5, -23.8], [12.5, -23.8], [12.5, 12.4], [30, 12.4], [30, 15.2], [-30, 15.2]],
+];
+const runners = [];
+function runLoop(a, loop, i) {
+  const [x, z] = loop[i % loop.length];
+  a.goTo(V(x + (Math.random() - 0.5) * 0.8, 0, z + (Math.random() - 0.5) * 0.8), null, false, () => runLoop(a, loop, i + 1));
+}
+[[0, 0], [0, 1], [0, 2], [1, 0], [1, 1]].forEach(([li, k]) => {
+  const [x, z] = LOOPS[li][0];
+  const a = new Agent({ door: V(x, 0, z), route: [], residents: [] }, true);
+  a.speed = k === 0 ? 3.5 : 3.35 - k * 0.05;
+  a.loop = LOOPS[li]; a.leader = k === 0 ? null : runners.find((r) => r.loop === LOOPS[li] && !r.leader);
+  scene.add(a.g); runners.push(a);
+});
+function pinwheel() {
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.7, 4).translate(0, 0.35, 0), new THREE.MeshToonMaterial({ color: 0x6e4430 })));
+  const hub = new THREE.Group(); hub.position.set(0, 0.72, 0.05); g.add(hub);
+  [0xe0353b, 0xf2c14a, 0x2fa38c, 0xf27fae].forEach((c, k) => {
+    const b = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.26, 3).translate(0, 0.13, 0).scale(1, 1, 0.2), new THREE.MeshToonMaterial({ color: c, side: THREE.DoubleSide }));
+    b.rotation.z = k * Math.PI / 2; hub.add(b);
+  });
+  g.userData.hub = hub;
+  return g;
+}
+const pw = pinwheel(); runners[0].setItem(pw);
+function setRunners(on) {
+  for (const a of runners) {
+    if (!on) { a.hide(); a.chase = null; continue; }
+    if (a.g.visible) continue;
+    if (!a.leader) { a.g.visible = false; runLoop(a, a.loop, 1); if (a === runners[0]) a.setItem(pw); }
+    else {
+      const L = a.leader; a.g.visible = true; a.g.position.copy(a.home.door).add(V(-1 - Math.random(), 0, 0.5));
+      a.mode = 'chase'; a.chase = () => L.pos.clone().add(V((Math.random() - 0.5) * 1.2, 0, (Math.random() - 0.5) * 1.2)); a.chaseT = 0;
+    }
+  }
+}
+
+// ---------- the old man selling New Year paintings, and the market calls ----------
+const elder = makeFigure({ style: 'melon', shirt: 0x3f4a6a, hair: 0xc9c2ba });
+elder.g.position.copy(town.painter.seat); elder.g.rotation.y = Math.PI / 2;
+elder.inner.position.y = -0.3; elder.legs.forEach((l) => (l.rotation.x = -1.45));
+scene.add(elder.g);
+function bubble(text) {
+  const c = document.createElement('canvas'), W = 64 + text.length * 44, H = 92;
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgba(251,243,230,0.96)'; g.strokeStyle = '#c9302c'; g.lineWidth = 4;
+  g.beginPath(); g.roundRect(4, 4, W - 8, H - 26, 30); g.fill(); g.stroke();
+  g.beginPath(); g.moveTo(W / 2 - 12, H - 23); g.lineTo(W / 2, H - 4); g.lineTo(W / 2 + 12, H - 23); g.fill(); g.stroke();
+  g.fillStyle = '#c9302c'; g.font = '44px "Ma Shan Zheng", serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, W / 2, (H - 22) / 2 + 3);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, opacity: 0, fog: false }));
+  sp.scale.set(W / H * 1.15, 1.15, 1); sp.renderOrder = 5; sp.visible = false;
+  scene.add(sp);
+  return sp;
+}
+const CALLS = { mandarin: '年桔咯 大吉大利', peach: '桃花开 好运来', lantern: '红灯笼', kueh: '红桃粿 热乎乎', narc: '水仙花', couplet: '春联福字', candy: '糖果饼食', firecracker: '炮仗', pinwheel: '风车转转', mum: '菊花', fruit: '潮州柑' };
+const calls = [{ sp: bubble('年画 好年画'), pos: town.painter.callout.clone(), period: 7, phase: 0.5, elder: true }];
+const seen = new Set();
+town.stalls.forEach((st, i) => {
+  if (seen.has(st.kind) || !CALLS[st.kind]) return; seen.add(st.kind);
+  calls.push({ sp: bubble(CALLS[st.kind]), pos: st.group.position.clone().add(V(0, 3.7, 0)), period: 8 + (i % 4) * 1.3, phase: i * 1.7 });
+});
+let callT = 0;
+function updateCalls(dt, idx) {
+  callT += dt;
+  const open = idx >= 2 && idx <= 9;
+  elder.g.visible = open;
+  let waving = false;
+  for (const c of calls) {
+    const u = ((callT + c.phase) % c.period), on = open && u < 2.6;
+    c.sp.visible = on;
+    if (!on) continue;
+    const a = Math.min(1, u / 0.3, (2.6 - u) / 0.4);
+    c.sp.material.opacity = a; c.sp.position.copy(c.pos).add(V(0, u * 0.18, 0));
+    c.sp.material.color.setScalar(1 - 0.5 * night); // keep the paper under the bloom threshold at night
+    if (c.elder) waving = true;
+  }
+  const arm = elder.arms[1];
+  arm.rotation.x += ((waving ? -2.3 + Math.sin(callT * 8) * 0.25 : -0.5) - arm.rotation.x) * 0.15;
+  elder.arms[0].rotation.x = -0.6;
+}
 
 const AREAS = {
   street: { x: [-32, 32], z: [12.2, 14.6] },
@@ -200,6 +288,7 @@ function applyShichen(idx, instant) {
   S.setup(api, instant);
   for (const a of api.free) a.goHome(instant);
   updateCaption(idx);
+  setRunners(idx >= 1 && idx <= 10);
   if (!intro.on) follow(idx);
 }
 
@@ -249,6 +338,7 @@ function light(hour) {
   clouds.under.color.setHex(0xf6b9cf).lerp(tmpC.setHex(0x2e2a6a), night * 0.7);
   glow.lantern.emissiveIntensity = 0.15 + night * 2.2;
   glow.window.emissiveIntensity = night * 1.4;
+  glow.lamp.emissiveIntensity = night * 1.9;
   town.lights.forEach((l) => (l.intensity = night * 9));
   bloom.strength = 0.1 + night * 0.6;
   bloom.threshold = night > 0.4 ? 0.72 : 0.92;
@@ -490,6 +580,9 @@ function frame() {
   }
 
   for (const a of agents) a.update(dt);
+  for (const a of runners) a.update(dt);
+  pw.userData.hub.rotation.z -= dt * 9;
+  updateCalls(dt, state.idx);
   parade.update(dt);
   sparks.update(dt);
   smoke.update(dt);
