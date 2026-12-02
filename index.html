@@ -108,6 +108,41 @@
   #music { position: relative; }
   #music.off { opacity: .55; }
   #music.off::after { content: ""; position: absolute; left: 9px; right: 9px; top: 50%; height: 1.5px; background: currentColor; transform: rotate(-45deg); }
+  /* 帮阿嬷过年: the task card, top centre */
+  #task { position: fixed; top: 24px; left: 50%; z-index: 6; display: flex; align-items: center; gap: 10px; max-width: min(560px, calc(100vw - 32px));
+    padding: 9px 12px 9px 9px; border-radius: 999px; background: var(--wash-strong); backdrop-filter: blur(8px); box-shadow: inset 0 0 0 1px var(--line), 0 6px 22px rgba(60, 30, 40, .14);
+    transform: translate(-50%, -14px); opacity: 0; pointer-events: none; transition: opacity .4s, transform .4s; cursor: pointer; }
+  #task.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+  #task .who { flex: none; padding: 5px 9px; border-radius: 999px; background: var(--red); color: #fbeee0; font: 14px/1 "Ma Shan Zheng", serif; letter-spacing: .08em; }
+  body.en #task .who { font: 12px/1 "Noto Serif SC", serif; letter-spacing: 0; }
+  #task .t1 { font-size: 14px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #task .t2 { font-size: 12px; color: var(--ink-dim); white-space: nowrap; }
+  #task .skip { flex: none; border: 0; background: transparent; color: var(--ink-dim); font: 12px "Noto Serif SC", serif; cursor: pointer; padding: 2px 4px; border-left: 1px solid var(--line); padding-left: 10px; }
+  #task .skip:hover { color: var(--ink); }
+  #task.done .t2, #task.done .skip { display: none; }
+  #task.done .t1 { color: var(--red); }
+  body.intro #task { opacity: 0; pointer-events: none; }
+  @media (max-width: 720px) { #task { top: 70px; flex-wrap: wrap; border-radius: 14px; } #task .t1 { white-space: normal; } }
+  /* the postcard */
+  #postcard { position: fixed; inset: 0; z-index: 12; display: grid; place-items: center; background: rgba(20, 18, 40, .45); backdrop-filter: blur(3px);
+    opacity: 0; pointer-events: none; transition: opacity .6s; }
+  #postcard.show { opacity: 1; pointer-events: auto; }
+  #postcard .pc { width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 40px); overflow: auto; background: #f3ece0; color: #2b2422; border-radius: 6px; padding: 16px;
+    box-shadow: 0 20px 60px rgba(10, 8, 30, .4); transform: translateY(14px) rotate(-1deg); transition: transform .6s cubic-bezier(.2, .9, .25, 1.1); }
+  #postcard.show .pc { transform: none; }
+  #postcard img { display: block; width: 100%; aspect-ratio: 11 / 7.6; object-fit: cover; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(43,36,34,.2); }
+  .pc-body { padding: 14px 6px 4px; }
+  .pc-head { display: flex; gap: 12px; align-items: center; }
+  .pc-head .seal { flex: none; }
+  .pc-head h3 { margin: 0; font: 30px/1.1 "Ma Shan Zheng", serif; }
+  body.en .pc-head h3 { font: italic 500 30px/1.1 "Cormorant Garamond", serif; }
+  .pc-head .sub { margin: 4px 0 0; font-size: 13px; color: rgba(43,36,34,.65); }
+  #postcard ul { list-style: none; margin: 14px 0 16px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; font-size: 14px; color: rgba(43,36,34,.45); }
+  #postcard li.ok { color: #d63a2f; }
+  .pc-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  .pc-btns button { border: 0; border-radius: 999px; padding: 9px 16px; font: 13px "Noto Serif SC", serif; cursor: pointer; background: rgba(43,36,34,.08); color: #2b2422; }
+  .pc-btns .save { background: #d63a2f; color: #fbeee0; }
+  .pc-btns .close { margin-left: auto; background: transparent; color: rgba(43,36,34,.6); }
   /* English: horizontal type */
   #lang { font: 600 12px/1 "Noto Serif SC", serif !important; letter-spacing: .04em; }
   body.en header h1 { writing-mode: horizontal-tb; margin-top: 9px; font: italic 500 25px/1 "Cormorant Garamond", serif; letter-spacing: .01em; }
@@ -130,7 +165,7 @@
   }
 </style>
 <script>
-  window.__V = '2026-12-03k';
+  window.__V = '2026-12-03m';
   (function () {
     const mods = ['main', 'town', 'people', 'fx', 'parade', 'shichen', 'landscape', 'paint', 'lanterns', 'music'];
     const imports = {
@@ -178,6 +213,15 @@
   </div>
 </section>
 
+<div id="task"><span class="who"></span><span class="t1"></span><span class="t2"></span><button class="skip"></button></div>
+<div id="postcard"><div class="pc">
+  <img alt="" />
+  <div class="pc-body">
+    <div class="pc-head"><div class="seal">年</div><div><h3></h3><p class="sub"></p></div></div>
+    <ul></ul>
+    <div class="pc-btns"><button class="save"></button><button class="again"></button><button class="close"></button></div>
+  </div>
+</div></div>
 <div id="bars"><i></i><i></i></div>
 <div id="title"><div><h2>除夕</h2><p>一个潮汕小镇的一天</p><em>A Chaoshan town, New Year's Eve</em></div></div>
 <button id="skip">跳过 ›</button>
@@ -197,6 +241,6 @@
   addEventListener('error', (e) => { document.getElementById('err').textContent += (e.message || e) + '\n'; });
   addEventListener('unhandledrejection', (e) => { document.getElementById('err').textContent += (e.reason && e.reason.stack || e.reason) + '\n'; });
 </script>
-<script type="module" src="./src/main.js?v=2026-12-03k"></script>
+<script type="module" src="./src/main.js?v=2026-12-03m"></script>
 </body>
 </html>

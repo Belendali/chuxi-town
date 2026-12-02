@@ -97,6 +97,8 @@ export function createMusic() {
       else if (ctx) { master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setTargetAtTime(0, ctx.currentTime, 0.3); }
     },
     setNight(n) { night = n > 0.5 ? 1 : 0; },
+    // a bright little run for a finished task
+    chime() { if (!ctx || !on) return; const t = ctx.currentTime + 0.02; [7, 9, 10, 12, 14].forEach((d, i) => pluck(t + i * 0.08, note(d), 0.75, 1.8)); },
   };
   return api;
 }
