@@ -19,66 +19,72 @@
   #stage { position: fixed; inset: 0; }
   #stage canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 
-  /* header */
-  header { position: fixed; top: 22px; left: 26px; right: 26px; z-index: 5; display: flex; align-items: flex-start; justify-content: space-between; pointer-events: none; }
-  .brand { display: flex; gap: 12px; align-items: center; pointer-events: auto; }
-  .seal { width: 44px; height: 44px; border-radius: 8px; background: var(--red); color: #fbeee0; display: grid; place-items: center;
-    font: 30px/1 "Ma Shan Zheng", serif; box-shadow: inset 0 0 0 2px rgba(255, 230, 200, 0.35); transform: rotate(-4deg); }
-  .brand h1 { margin: 0; font: 28px/1 "Ma Shan Zheng", serif; letter-spacing: 0.08em; }
-  .brand p { margin: 4px 0 0; font: italic 500 14px/1.2 "Cormorant Garamond", serif; color: var(--ink-dim); }
-  .tools { display: flex; gap: 8px; pointer-events: auto; }
-  .pill { white-space: nowrap; height: 38px; padding: 0 16px; border-radius: 999px; border: 0; background: var(--card); color: var(--ink);
-    font: 14px "Noto Serif SC", serif; cursor: pointer; display: inline-flex; align-items: center; gap: 8px;
-    box-shadow: 0 2px 10px rgba(60, 40, 30, 0.12); backdrop-filter: blur(6px); }
-  .pill:hover { background: #fff; }
-  .pill.on { background: var(--ink); color: var(--paper); }
-  .pill i { font-style: normal; font-size: 11px; }
+  /* brand: a seal and a vertical title, top left */
+  header { position: fixed; top: 26px; left: 28px; z-index: 5; display: flex; gap: 10px; align-items: flex-start; pointer-events: none; }
+  .seal { width: 40px; height: 40px; border-radius: 6px; background: var(--red); color: #fbeee0; display: grid; place-items: center;
+    font: 27px/1 "Ma Shan Zheng", serif; box-shadow: inset 0 0 0 2px rgba(255, 230, 200, 0.35); transform: rotate(-4deg); }
+  header h1 { margin: 2px 0 0; writing-mode: vertical-rl; font: 24px/1 "Ma Shan Zheng", serif; letter-spacing: 0.22em; color: var(--ink); }
 
-  /* caption card */
-  #card { position: fixed; left: 26px; bottom: 132px; z-index: 5; width: 340px; padding: 20px 22px 18px; border-radius: 18px;
-    background: var(--card); box-shadow: 0 10px 40px rgba(60, 40, 30, 0.16); backdrop-filter: blur(8px); }
-  #card.in { animation: rise 0.6s cubic-bezier(.2, .8, .2, 1); }
-  @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
-  #c-time { font-size: 12px; letter-spacing: 0.22em; color: var(--red); }
-  #c-title { margin: 6px 0 2px; font: 34px/1.15 "Ma Shan Zheng", serif; }
-  #c-en { font: italic 500 15px/1.3 "Cormorant Garamond", serif; color: var(--ink-dim); }
-  #c-desc { margin: 12px 0 14px; font-size: 14px; line-height: 1.75; color: rgba(43, 36, 34, 0.86); }
+  /* two quiet round buttons, top right */
+  .tools { position: fixed; top: 26px; right: 28px; z-index: 5; display: flex; gap: 10px; }
+  .tools button { width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--line); background: var(--wash); color: var(--ink);
+    font: 15px/1 "Noto Serif SC", serif; cursor: pointer; display: grid; place-items: center; backdrop-filter: blur(6px); transition: background .3s, color .3s; }
+  .tools button:hover { background: var(--ink); color: var(--paper); }
+
+  /* sundial: the current shichen as a seal; hover to see all twelve */
+  #sundial { position: fixed; left: 26px; bottom: 26px; width: 220px; height: 220px; z-index: 5; }
+  #sundial .face { position: absolute; left: 50%; top: 50%; width: 96px; height: 96px; margin: -48px 0 0 -48px; border-radius: 50%;
+    background: var(--wash); backdrop-filter: blur(6px); box-shadow: inset 0 0 0 1px var(--line), inset 0 0 0 5px transparent, inset 0 0 0 6px var(--line); }
+  #sundial .ticks { position: absolute; inset: 7px; border-radius: 50%;
+    background: repeating-conic-gradient(from -0.8deg, var(--ink) 0 1.6deg, transparent 1.6deg 30deg);
+    -webkit-mask: radial-gradient(circle, transparent 62%, #000 63%, #000 70%, transparent 71%); mask: radial-gradient(circle, transparent 62%, #000 63%, #000 70%, transparent 71%); opacity: .55; }
+  #needle { position: absolute; left: 50%; top: 50%; width: 2px; height: 42px; margin-left: -1px; margin-top: -42px; background: var(--red);
+    transform-origin: 50% 100%; border-radius: 2px; }
+  #needle::after { content: ""; position: absolute; top: -3px; left: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
+  #now { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border: 0; padding: 0; cursor: pointer;
+    border-radius: 6px; background: var(--red); color: #fbeee0; font: 30px/44px "Ma Shan Zheng", serif; transform: rotate(-4deg);
+    box-shadow: inset 0 0 0 2px rgba(255, 230, 200, 0.35), 0 4px 14px rgba(120, 30, 30, .25); }
+  .hr { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; border-radius: 50%; border: 0; padding: 0; cursor: pointer;
+    background: var(--wash); backdrop-filter: blur(6px); color: var(--ink); font: 19px/34px "Ma Shan Zheng", serif;
+    box-shadow: inset 0 0 0 1px var(--line); opacity: 0; pointer-events: none;
+    transform: translate(-50%, -50%) scale(.3); transition: transform .45s cubic-bezier(.2, .9, .25, 1.2), opacity .3s, background .2s, color .2s; }
+  .hr:nth-child(n) { transition-delay: calc(var(--i) * 18ms); }
+  #sundial:hover .hr, #sundial.open .hr { opacity: 1; pointer-events: auto; transform: translate(-50%, -50%) translate(var(--x), var(--y)); }
+  .hr:hover { background: var(--ink); color: var(--paper); }
+  .hr.on { background: var(--red); color: #fbeee0; box-shadow: none; }
+  .hr::after { content: attr(data-t); position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: 2px; white-space: nowrap;
+    font: 10px/1 "Noto Serif SC", serif; color: var(--ink-dim); opacity: 0; transition: opacity .2s; }
+  .hr:hover::after { opacity: 1; }
+
+  /* caption: a vertical title beside the dial; hover it for the story */
+  #cap { position: fixed; left: 256px; bottom: 40px; z-index: 5; display: flex; flex-direction: row-reverse; gap: 8px; align-items: flex-start; cursor: default; }
+  #c-title { writing-mode: vertical-rl; margin: 0; font: 30px/1 "Ma Shan Zheng", serif; letter-spacing: .14em; color: var(--ink);
+    text-shadow: 0 0 18px var(--paper-glow); }
+  #c-time { writing-mode: vertical-rl; font-size: 12px; letter-spacing: .32em; color: var(--red); padding-top: 4px; text-shadow: 0 0 10px var(--paper-glow); }
+  #cap.in #c-title, #cap.in #c-time { animation: ink .9s ease both; }
+  @keyframes ink { from { opacity: 0; filter: blur(4px); } to { opacity: 1; filter: none; } }
+  #slip { position: absolute; left: 0; bottom: calc(100% + 12px); width: 250px; padding: 14px 16px; border-radius: 4px;
+    background: var(--wash-strong); backdrop-filter: blur(8px); box-shadow: inset 0 0 0 1px var(--line);
+    opacity: 0; transform: translateY(6px); pointer-events: none; transition: opacity .3s, transform .3s; }
+  #cap:hover #slip, #cap.open #slip { opacity: 1; transform: none; pointer-events: auto; }
+  #c-en { font: italic 500 14px/1.3 "Cormorant Garamond", serif; color: var(--ink-dim); }
+  #c-desc { margin: 6px 0 10px; font-size: 13px; line-height: 1.8; color: var(--ink); }
   #c-spots { display: flex; flex-wrap: wrap; gap: 6px; }
-  #c-spots button { border: 1px solid rgba(214, 58, 47, 0.35); background: transparent; color: var(--red); border-radius: 999px;
-    padding: 5px 12px; font: 13px "Noto Serif SC", serif; cursor: pointer; }
-  #c-spots button::before { content: "◎ "; font-size: 11px; }
-  #c-spots button:hover { background: var(--red); color: #fff; }
+  #c-spots button { border: 0; border-bottom: 1px solid var(--red); background: transparent; color: var(--red); padding: 2px 0; margin-right: 8px;
+    font: 13px "Noto Serif SC", serif; cursor: pointer; }
+  #c-spots button:hover { opacity: .7; }
 
-  /* shichen strip */
-  #dial { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 5; width: min(860px, calc(100vw - 40px));
-    background: var(--card); border-radius: 22px; padding: 10px 10px 12px; box-shadow: 0 10px 40px rgba(60, 40, 30, 0.16); backdrop-filter: blur(8px); }
-  #strip { display: grid; grid-template-columns: repeat(12, 1fr); gap: 2px; overflow-x: auto; scrollbar-width: none; }
-  #strip::-webkit-scrollbar { display: none; }
-  .sc { border: 0; background: transparent; cursor: pointer; padding: 6px 0 4px; border-radius: 14px; color: var(--ink); min-width: 56px; }
-  .sc b { display: grid; place-items: center; width: 38px; height: 38px; margin: 0 auto; border-radius: 50%;
-    font: 24px/1 "Ma Shan Zheng", serif; font-weight: 400; transition: background 0.3s, color 0.3s, transform 0.3s; }
-  .sc small { display: block; margin-top: 3px; font: 10px/1 ui-monospace, Menlo, monospace; color: var(--ink-dim); letter-spacing: 0.02em; }
-  .sc:hover b { background: rgba(214, 58, 47, 0.1); }
-  .sc.on b { background: var(--red); color: #fff3e6; transform: scale(1.08) rotate(-4deg); border-radius: 9px; }
-  .track { position: relative; height: 3px; margin: 8px 14px 0; border-radius: 3px; background: rgba(43, 36, 34, 0.1); overflow: hidden; }
-  #prog { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, #f2a65a, var(--pink), var(--red)); }
-
-  #hint { position: fixed; right: 26px; bottom: 132px; z-index: 5; font-size: 12px; color: var(--ink-dim); text-align: right; line-height: 1.7; }
-
-  body.night { --card: rgba(30, 30, 62, 0.82); --ink: #f3ece0; --ink-dim: rgba(243, 236, 224, 0.62); }
-  body.night #c-desc { color: rgba(243, 236, 224, 0.86); }
-  body.night .pill { color: var(--ink); }
-  body.night .pill.on { background: #f3ece0; color: #1e1e3e; }
-  body.night #c-time, body.night #c-spots button { color: #ff8a7a; border-color: rgba(255, 138, 122, 0.4); }
-  body.night .brand h1 { color: #f3ece0; }
-
+  :root { --line: rgba(43, 36, 34, .45); --wash: rgba(247, 241, 231, .62); --wash-strong: rgba(247, 241, 231, .9); --paper-glow: rgba(247, 241, 231, .9); }
+  body.night { --ink: #f6eedf; --ink-dim: rgba(246, 238, 223, .65); --line: rgba(246, 238, 223, .5);
+    --wash: rgba(30, 28, 66, .55); --wash-strong: rgba(30, 28, 66, .85); --paper-glow: rgba(20, 18, 50, .9); --red: #e0483a; }
+  header h1, #c-title, #c-time, .tools button, .hr { transition: color .8s, background .8s; }
 
   /* opening shot */
   #bars i { position: fixed; left: 0; right: 0; height: 0; z-index: 8; background: #15122a; transition: height 1.4s cubic-bezier(.4, 0, .2, 1); pointer-events: none; }
   #bars i:first-child { top: 0; } #bars i:last-child { bottom: 0; }
   body.intro #bars i { height: 9vh; }
-  header, #card, #dial, #hint { transition: opacity 1.2s ease, background 0.8s, color 0.8s; }
-  body.intro header, body.intro #card, body.intro #dial, body.intro #hint { opacity: 0; pointer-events: none; }
+  header, .tools, #sundial, #cap { transition: opacity 1.2s ease; }
+  body.intro header, body.intro .tools, body.intro #sundial, body.intro #cap { opacity: 0; pointer-events: none; }
   #title { position: fixed; inset: 0; z-index: 9; display: grid; place-items: center; pointer-events: none; text-align: center;
     color: #fff8ee; text-shadow: 0 2px 30px rgba(40, 20, 60, 0.45); opacity: 0; transition: opacity 1.6s ease; }
   #title h2 { margin: 0; font: 120px/1 "Ma Shan Zheng", serif; letter-spacing: 0.12em; }
@@ -100,18 +106,15 @@
   #err { position: fixed; left: 12px; bottom: 12px; z-index: 30; color: #b0302a; font: 12px/1.4 monospace; white-space: pre-wrap; }
 
   @media (max-width: 720px) {
-    header { top: 14px; left: 14px; right: 14px; }
-    .brand h1 { font-size: 22px; } .brand p { display: none; } .seal { width: 36px; height: 36px; font-size: 24px; }
-    .pill { height: 34px; padding: 0 12px; font-size: 13px; } #reset { display: none; }
-    #card { left: 12px; right: 12px; width: auto; bottom: 118px; padding: 14px 16px; }
-    #c-title { font-size: 26px; } #c-desc { font-size: 13px; margin: 8px 0 10px; line-height: 1.6; }
-    #dial { bottom: 12px; width: calc(100vw - 24px); padding: 8px 6px 10px; }
-    #strip { display: flex; }
-    #hint { display: none; }
+    header { top: 16px; left: 16px; } .tools { top: 16px; right: 16px; }
+    #sundial { left: 6px; bottom: 10px; transform: scale(.9); transform-origin: 0 100%; }
+    #cap { left: 206px; bottom: 30px; }
+    #c-title { font-size: 26px; }
+    #slip { width: min(250px, calc(100vw - 210px)); left: auto; right: 0; }
   }
 </style>
 <script>
-  window.__V = '2026-12-03a';
+  window.__V = '2026-12-03b';
   (function () {
     const mods = ['main', 'town', 'people', 'fx', 'parade', 'shichen', 'landscape', 'paint'];
     const imports = {
@@ -130,30 +133,30 @@
 <div id="stage"></div>
 
 <header>
-  <div class="brand">
-    <div class="seal">年</div>
-    <div><h1>除夕小镇</h1><p>A Chaoshan town on New Year's Eve · 3D experiment</p></div>
-  </div>
-  <div class="tools">
-    <button class="pill" id="reset"><i>◎</i>回到全景</button>
-    <button class="pill" id="auto"><i>▶</i><span>自动播放</span></button>
-  </div>
+  <div class="seal">年</div>
+  <h1>除夕小镇</h1>
 </header>
+<div class="tools">
+  <button id="reset" title="回到全景">◎</button>
+  <button id="auto" title="自动播放"><span>▶</span></button>
+</div>
 
-<section id="card">
-  <div id="c-time"></div>
-  <div id="c-title"></div>
-  <div id="c-en"></div>
-  <p id="c-desc"></p>
-  <div id="c-spots"></div>
-</section>
-
-<div id="hint">拖动旋转 · 滚轮缩放 · 右键平移<br />← → 切换时辰 · 空格 播放/暂停</div>
-
-<nav id="dial">
-  <div id="strip"></div>
-  <div class="track"><div id="prog"></div></div>
+<nav id="sundial">
+  <div class="face"><div class="ticks"></div></div>
+  <div id="hours"></div>
+  <div id="needle"></div>
+  <button id="now" title="十二时辰"></button>
 </nav>
+
+<section id="cap">
+  <h2 id="c-title"></h2>
+  <div id="c-time"></div>
+  <div id="slip">
+    <div id="c-en"></div>
+    <p id="c-desc"></p>
+    <div id="c-spots"></div>
+  </div>
+</section>
 
 <div id="bars"><i></i><i></i></div>
 <div id="title"><div><h2>除夕</h2><p>一个潮汕小镇的一天</p><em>A Chaoshan town, New Year's Eve</em></div></div>
@@ -165,6 +168,6 @@
   addEventListener('error', (e) => { document.getElementById('err').textContent += (e.message || e) + '\n'; });
   addEventListener('unhandledrejection', (e) => { document.getElementById('err').textContent += (e.reason && e.reason.stack || e.reason) + '\n'; });
 </script>
-<script type="module" src="./src/main.js?v=2026-12-03a"></script>
+<script type="module" src="./src/main.js?v=2026-12-03b"></script>
 </body>
 </html>

@@ -300,33 +300,45 @@ function events(dt, idx, p) {
 }
 
 // ---------- UI ----------
-const strip = document.getElementById('strip');
-SHICHEN.forEach((s, i) => {
+// A sundial: midnight (子) at the top, noon (午) at the bottom; the needle points at the hour.
+const hoursEl = document.getElementById('hours');
+const dialEl = document.getElementById('sundial');
+const needle = document.getElementById('needle');
+const nowBtn = document.getElementById('now');
+const CN = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二', '十三', '十四', '十五', '十六', '十七', '十八', '十九', '二十', '廿一', '廿二', '廿三'];
+const cnRange = (s) => `${CN[s.start]}时至${CN[(s.start + 2) % 24] || '零'}时`;
+const hourBtns = SHICHEN.map((s, i) => {
   const b = document.createElement('button');
-  b.className = 'sc';
-  b.innerHTML = `<b>${s.zhi}</b><small>${s.range}</small>`;
-  b.onclick = () => jumpTo(i);
-  strip.appendChild(b);
+  b.className = 'hr'; b.textContent = s.zhi; b.dataset.t = s.range;
+  const a = ((s.start + 1) % 24) / 24 * Math.PI * 2, R = 86;
+  b.style.setProperty('--x', `${(Math.sin(a) * R).toFixed(1)}px`);
+  b.style.setProperty('--y', `${(-Math.cos(a) * R).toFixed(1)}px`);
+  b.style.setProperty('--i', i);
+  b.onclick = (e) => { e.stopPropagation(); jumpTo(i); dialEl.classList.remove('open'); };
+  hoursEl.appendChild(b);
+  return b;
 });
-const prog = document.getElementById('prog');
+nowBtn.onclick = () => dialEl.classList.toggle('open');
+const prog = { style: {} };
 const cap = {
-  time: document.getElementById('c-time'), title: document.getElementById('c-title'), en: document.getElementById('c-en'),
-  desc: document.getElementById('c-desc'), spots: document.getElementById('c-spots'), card: document.getElementById('card'),
+  box: document.getElementById('cap'), time: document.getElementById('c-time'), title: document.getElementById('c-title'),
+  en: document.getElementById('c-en'), desc: document.getElementById('c-desc'), spots: document.getElementById('c-spots'),
 };
+cap.box.onclick = () => cap.box.classList.toggle('open');
 function updateCaption(idx) {
   const S = SHICHEN[idx];
-  [...strip.children].forEach((b, i) => b.classList.toggle('on', i === idx));
-  strip.children[idx].scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
-  cap.card.classList.remove('in'); void cap.card.offsetWidth; cap.card.classList.add('in');
-  cap.time.textContent = `${S.zhi}时 · ${S.range}`;
-  cap.title.textContent = S.title;
+  hourBtns.forEach((b, i) => b.classList.toggle('on', i === idx));
+  nowBtn.textContent = S.zhi;
+  cap.box.classList.remove('in'); void cap.box.offsetWidth; cap.box.classList.add('in');
+  cap.time.textContent = `${S.zhi}时 · ${cnRange(S)}`;
+  cap.title.textContent = S.title.replace('，', '');
   cap.en.textContent = S.en;
   cap.desc.textContent = S.desc;
   cap.spots.innerHTML = '';
   S.spots.forEach(([label, x, z, zoom]) => {
     const b = document.createElement('button');
     b.textContent = label;
-    b.onclick = () => focus(V(x, 0, z), zoom ?? 2.0);
+    b.onclick = (e) => { e.stopPropagation(); focus(V(x, 0, z), zoom ?? 2.0); };
     cap.spots.appendChild(b);
   });
 }
@@ -336,7 +348,7 @@ function jumpTo(i) {
   applyShichen(i, true);
 }
 const autoBtn = document.getElementById('auto');
-function syncAuto() { autoBtn.classList.toggle('on', state.auto); autoBtn.querySelector('span').textContent = state.auto ? '暂停' : '自动播放'; }
+function syncAuto() { autoBtn.querySelector('span').textContent = state.auto ? '❚❚' : '▶'; autoBtn.title = state.auto ? '暂停' : '自动播放'; }
 autoBtn.onclick = () => { state.auto = !state.auto; syncAuto(); };
 document.getElementById('reset').onclick = () => focus(HOME.target, 1);
 syncAuto();
@@ -405,7 +417,7 @@ function frame() {
   }
   const hour = hourOf(state.dayPos);
   light(hour);
-  prog.style.width = `${(state.dayPos / 12) * 100}%`;
+  needle.style.transform = `rotate(${(hour / 24) * 360}deg)`;
   events(dt, state.idx, state.dayPos - Math.floor(state.dayPos));
 
   if (camTween && !intro.on) {
