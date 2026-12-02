@@ -4,46 +4,52 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { buildTown, glow, makeMandarin, makeLantern, V } from './town.js';
 import { Agent } from './people.js';
 import { Sparks, Smoke, Scraps } from './fx.js';
 import { Parade } from './parade.js';
 import { SHICHEN } from './shichen.js';
+import { makeTerrace, makeLake, makeMountains, makeSky, makeClouds } from './landscape.js';
+import { PaintShader } from './paint.js';
 
 // ---------- renderer / camera ----------
 const stage = document.getElementById('stage');
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const DPR = Math.min(devicePixelRatio, 1.75);
+renderer.setPixelRatio(DPR);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 stage.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xf3ece0);
-const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 600);
-const CAM_DIR = V(-0.55, 0.78, 1).normalize();
-const HOME_TARGET = V(0, 0, -1);
-camera.position.copy(HOME_TARGET).addScaledVector(CAM_DIR, 150);
+scene.fog = new THREE.Fog(0xfbe9dc, 150, 560);
+const camera = new THREE.PerspectiveCamera(30, 1, 1, 2600);
+const CAM_DIR = V(-0.55, 0.62, 1).normalize();
+const HOME = { target: V(0, 0, -4), az: Math.atan2(CAM_DIR.x, CAM_DIR.z), polar: Math.acos(CAM_DIR.y), dist: 112 };
+camera.position.copy(HOME.target).addScaledVector(CAM_DIR, HOME.dist);
 
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.target.copy(HOME_TARGET);
+controls.target.copy(HOME.target);
 controls.enableDamping = true; controls.dampingFactor = 0.08;
-controls.minZoom = 0.6; controls.maxZoom = 3.5;
-controls.minPolarAngle = 0.45; controls.maxPolarAngle = 1.15;
+controls.minDistance = 26;
+controls.minPolarAngle = 0.4; controls.maxPolarAngle = 1.28;
 controls.screenSpacePanning = false;
-controls.zoomSpeed = 1.2;
+controls.zoomSpeed = 0.9;
 
-let viewH = 26;
+let homeDist = HOME.dist;
 function resize() {
   const w = stage.clientWidth, h = stage.clientHeight, a = w / h;
-  viewH = Math.max(25, 25 / a);
-  camera.left = -viewH * a; camera.right = viewH * a; camera.top = viewH; camera.bottom = -viewH;
-  camera.updateProjectionMatrix();
+  camera.aspect = a; camera.updateProjectionMatrix();
+  homeDist = HOME.dist * Math.max(1, 1.05 / a);
+  controls.maxDistance = homeDist * 1.9;
+  scene.fog.near = homeDist + 45; scene.fog.far = homeDist + 470;
   renderer.setSize(w, h);
   composer.setSize(w, h);
   bloom.setSize(w, h);
-  sparks.mat.size = 4 * Math.min(devicePixelRatio, 2);
+  paint.uniforms.res.value.set(w * DPR, h * DPR);
+  sparks.mat.size = 4 * DPR;
 }
 
 // ---------- lights ----------
@@ -52,18 +58,25 @@ scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 1.4);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 300 });
+Object.assign(sun.shadow.camera, { left: -62, right: 62, top: 62, bottom: -62, near: 1, far: 320 });
 sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
 scene.add(sun, sun.target);
+const rim = new THREE.DirectionalLight(0xff9ac0, 0.35); // pink back light for silhouettes
+scene.add(rim, rim.target);
 
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.8, 0.5, 0.82);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
+const paint = new ShaderPass(PaintShader);
+composer.addPass(paint);
 
 // ---------- world ----------
 await Promise.race([document.fonts.load('46px "Ma Shan Zheng"').catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
+const sky = makeSky(); scene.add(sky.group);
+scene.add(makeTerrace(), makeLake(), makeMountains(HOME.az));
+const clouds = makeClouds(); scene.add(clouds.group);
 const town = buildTown(scene);
 const sparks = new Sparks(scene);
 const smoke = new Smoke(scene);
@@ -188,39 +201,55 @@ function applyShichen(idx, instant) {
 }
 
 // ---------- lighting keyframes ----------
+// [hour, sky top, horizon/fog, sun colour, sun strength, hemi sky, hemi ground, hemi strength, night]
 const K = [
-  [0, 0x1a1e48, 0x8fa2ff, 0.35, 0x5560a8, 0x2a2340, 0.5, 1],
-  [4, 0x22265a, 0x8fa2ff, 0.35, 0x5a64ac, 0x2a2340, 0.5, 1],
-  [5.5, 0xd89ab8, 0xffa8a0, 0.7, 0x9aa0d8, 0x6a4f5a, 0.7, 0.55],
-  [7, 0xf6e4d0, 0xffd6a8, 1.2, 0xd8e2ff, 0x9a8070, 0.9, 0.05],
-  [10, 0xf4ede2, 0xfff2de, 1.5, 0xe8f0ff, 0xb09a80, 1.0, 0],
-  [14, 0xf4ede2, 0xffffff, 1.55, 0xeef4ff, 0xb09a80, 1.0, 0],
-  [16.5, 0xf6e0c8, 0xffd29a, 1.35, 0xf0e0d0, 0xa08070, 0.95, 0],
-  [18, 0xf2a8a0, 0xff9a6a, 0.95, 0xd0a0c0, 0x7a5060, 0.8, 0.35],
-  [19.3, 0x4a3f86, 0xb08ad0, 0.45, 0x7070b0, 0x40304a, 0.6, 0.85],
-  [21, 0x1a1e48, 0x8fa2ff, 0.35, 0x5560a8, 0x2a2340, 0.5, 1],
-  [24, 0x1a1e48, 0x8fa2ff, 0.35, 0x5560a8, 0x2a2340, 0.5, 1],
+  [0, 0x12163f, 0x34306c, 0x9aa8ff, 0.35, 0x5560a8, 0x2a2340, 0.55, 1],
+  [4, 0x181d4c, 0x463c82, 0x9aa8ff, 0.35, 0x5a64ac, 0x2a2340, 0.55, 1],
+  [5.5, 0x6c6cc2, 0xf3a3b8, 0xffa890, 0.7, 0xa8a6e0, 0x7a5a6a, 0.75, 0.55],
+  [7, 0xa9c6ee, 0xfbe0cc, 0xffd2a0, 1.25, 0xdfe6ff, 0xa08a78, 0.9, 0.05],
+  [10, 0xb3d3f2, 0xfbeee0, 0xfff0dc, 1.5, 0xeef2ff, 0xb8a088, 1.0, 0],
+  [14, 0xb3d3f2, 0xfbefe2, 0xfffaf0, 1.55, 0xf0f4ff, 0xb8a088, 1.0, 0],
+  [16.5, 0xe2c2dc, 0xfbdcc0, 0xffc88a, 1.35, 0xf0e0d8, 0xa88070, 0.95, 0],
+  [18, 0x8a7ac8, 0xf6a088, 0xff8a5a, 0.95, 0xd0a0c0, 0x7a5060, 0.8, 0.35],
+  [19.3, 0x2e2a6a, 0xa8689c, 0xb08ad0, 0.45, 0x7070b0, 0x40304a, 0.62, 0.85],
+  [21, 0x12163f, 0x34306c, 0x9aa8ff, 0.35, 0x5560a8, 0x2a2340, 0.55, 1],
+  [24, 0x12163f, 0x34306c, 0x9aa8ff, 0.35, 0x5560a8, 0x2a2340, 0.55, 1],
 ];
-const cA = new THREE.Color(), cB = new THREE.Color();
+const cA = new THREE.Color(), cB = new THREE.Color(), tmpC = new THREE.Color();
 let night = 0;
 function light(hour) {
   let k = 0; while (k < K.length - 2 && hour > K[k + 1][0]) k++;
   const a = K[k], b = K[k + 1], t = THREE.MathUtils.clamp((hour - a[0]) / (b[0] - a[0]), 0, 1), s = t * t * (3 - 2 * t);
   const mix = (i, target) => target.copy(cA.setHex(a[i])).lerp(cB.setHex(b[i]), s);
-  mix(1, scene.background);
-  mix(2, sun.color); sun.intensity = THREE.MathUtils.lerp(a[3], b[3], s) * 1.0;
-  mix(4, hemi.color); mix(5, hemi.groundColor); hemi.intensity = THREE.MathUtils.lerp(a[6], b[6], s) * 1.0;
-  night = THREE.MathUtils.lerp(a[7], b[7], s);
-  // sun arc during the day, a cool moon from the side at night
+  mix(1, sky.mat.uniforms.top.value);
+  mix(2, sky.mat.uniforms.horizon.value);
+  scene.fog.color.copy(sky.mat.uniforms.horizon.value);
+  sky.mat.uniforms.bottom.value.copy(sky.mat.uniforms.horizon.value).lerp(tmpC.setHex(0xf08cb8), 0.5);
+  mix(3, sun.color); sun.intensity = THREE.MathUtils.lerp(a[4], b[4], s);
+  mix(5, hemi.color); mix(6, hemi.groundColor); hemi.intensity = THREE.MathUtils.lerp(a[7], b[7], s);
+  night = THREE.MathUtils.lerp(a[8], b[8], s);
+  // shadow light: sun arc in the day, a cool moon from the side at night
   const dayAng = ((hour - 6) / 12) * Math.PI;
   const dir = night > 0.5 ? V(-0.6, 0.75, 0.35) : V(Math.cos(dayAng) * 0.8, Math.max(0.35, Math.sin(dayAng)), 0.55);
-  sun.position.copy(controls.target).addScaledVector(dir.normalize(), 120);
+  sun.position.copy(controls.target).addScaledVector(dir.normalize(), 130);
   sun.target.position.copy(controls.target);
+  rim.position.copy(controls.target).add(V(20, 30, -80)); rim.target.position.copy(controls.target);
+  rim.intensity = 0.25 + night * 0.25;
+  // painted sun and moon in the sky behind the town
+  const sd = V(Math.cos(dayAng) * 0.9, Math.sin(dayAng) * 0.45 + 0.02, -0.8).normalize();
+  sky.sun.position.copy(camera.position).addScaledVector(sd, 950); sky.sun.lookAt(camera.position);
+  sky.sun.material.opacity = (1 - night) * THREE.MathUtils.clamp(Math.sin(dayAng) * 4 + 0.6, 0, 1);
+  sky.sun.material.color.setHex(Math.sin(dayAng) < 0.35 ? 0xff7a52 : 0xffd2a0);
+  sky.moon.position.copy(camera.position).addScaledVector(V(0.4, 0.32, -0.86).normalize(), 950); sky.moon.lookAt(camera.position);
+  sky.moon.material.opacity = night;
+  clouds.mat.color.setRGB(1, 1, 1).lerp(tmpC.setHex(0x4a4890), night * 0.75);
+  clouds.under.color.setHex(0xf6b9cf).lerp(tmpC.setHex(0x2e2a6a), night * 0.7);
   glow.lantern.emissiveIntensity = 0.15 + night * 2.2;
   glow.window.emissiveIntensity = night * 1.4;
   town.lights.forEach((l) => (l.intensity = night * 9));
   bloom.strength = 0.1 + night * 0.6;
   bloom.threshold = night > 0.4 ? 0.72 : 0.92;
+  paint.uniforms.night.value = night;
   smoke.tint = 0.45 + (1 - night) * 0.55;
   document.body.classList.toggle('night', night > 0.55);
 }
@@ -309,11 +338,13 @@ function jumpTo(i) {
 const autoBtn = document.getElementById('auto');
 function syncAuto() { autoBtn.classList.toggle('on', state.auto); autoBtn.querySelector('span').textContent = state.auto ? '暂停' : '自动播放'; }
 autoBtn.onclick = () => { state.auto = !state.auto; syncAuto(); };
-document.getElementById('reset').onclick = () => focus(HOME_TARGET, 1);
+document.getElementById('reset').onclick = () => focus(HOME.target, 1);
 syncAuto();
 
 let camTween = null;
-function focus(p, zoom) { camTween = { from: controls.target.clone(), to: p.clone(), z0: camera.zoom, z1: zoom, t: 0 }; }
+function focus(p, zoom) {
+  camTween = { from: controls.target.clone(), to: p.clone(), d0: camera.position.distanceTo(controls.target), d1: homeDist / zoom, t: 0 };
+}
 addEventListener('keydown', (e) => {
   if (e.key === 'ArrowRight') jumpTo((state.idx + 1) % 12);
   if (e.key === 'ArrowLeft') jumpTo((state.idx + 11) % 12);
@@ -322,16 +353,46 @@ addEventListener('keydown', (e) => {
 
 // ---------- loop ----------
 const params = new URLSearchParams(location.search);
-const startIdx = params.has('t') ? (+params.get('t') % 12) : 2;
-state.dayPos = startIdx + 0.5;
+const intro = { on: !params.has('still') && !params.has('nointro') && !params.has('t'), t: 0, dur: 9 };
+const startIdx = params.has('t') ? (+params.get('t') % 12) : intro.on ? 0 : 2;
+state.dayPos = intro.on ? 1.0 : startIdx + 0.5;
 applyShichen(startIdx, true);
-if (params.has('still')) { state.auto = false; syncAuto(); }
+if (params.has('still') || intro.on) { state.auto = false; syncAuto(); }
+if (intro.on) document.body.classList.add('intro');
+const skip = () => { if (intro.on) intro.t = Math.max(intro.t, intro.dur - 0.01); };
+document.getElementById('skip').onclick = skip;
+addEventListener('keydown', skip);
+
+const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+function placeCam(target, az, polar, dist) {
+  controls.target.copy(target);
+  camera.position.set(target.x + Math.sin(polar) * Math.sin(az) * dist, target.y + Math.cos(polar) * dist, target.z + Math.sin(polar) * Math.cos(az) * dist);
+  camera.lookAt(target);
+}
+function runIntro(rawDt) {
+  intro.t += rawDt;
+  const u = Math.min(1, intro.t / intro.dur), e = ease(u), eo = 1 - Math.pow(1 - u, 3);
+  const tg = V(0, 0, -32).lerp(HOME.target, e);
+  placeCam(tg, HOME.az + 2.1 * (1 - e), 0.12 + (HOME.polar - 0.12) * e, homeDist * (4.2 - 3.2 * eo));
+  // dawn breaks while we fly in
+  state.dayPos = 1.0 + 1.5 * ease(Math.min(1, u * 1.1));
+  const idx = Math.floor(state.dayPos);
+  if (idx !== state.idx) applyShichen(idx, false);
+  document.body.classList.toggle('titled', intro.t > 1.4 && intro.t < 6.4);
+  if (u >= 1) {
+    intro.on = false;
+    document.body.classList.remove('intro', 'titled');
+    state.auto = true; syncAuto();
+  }
+}
 
 const clock = new THREE.Clock();
 let first = true;
 function frame() {
   const rawDt = Math.min(clock.getDelta(), 0.5), dt = Math.min(rawDt, 0.05);
-  if (state.jump) {
+  controls.enabled = !intro.on;
+  if (intro.on) runIntro(rawDt);
+  else if (state.jump) {
     const j = state.jump; j.t = Math.min(1, j.t + rawDt / 1.4);
     const e = j.t < 0.5 ? 2 * j.t * j.t : 1 - Math.pow(-2 * j.t + 2, 2) / 2;
     state.dayPos = j.from + (j.to - j.from) * e;
@@ -347,18 +408,24 @@ function frame() {
   prog.style.width = `${(state.dayPos / 12) * 100}%`;
   events(dt, state.idx, state.dayPos - Math.floor(state.dayPos));
 
-  if (camTween) {
-    const c = camTween; c.t = Math.min(1, c.t + rawDt / 1.1);
+  if (camTween && !intro.on) {
+    const c = camTween; c.t = Math.min(1, c.t + rawDt / 1.3);
     const e = 1 - Math.pow(1 - c.t, 3);
-    const delta = c.from.clone().lerp(c.to, e).sub(controls.target);
-    controls.target.add(delta); camera.position.add(delta);
-    camera.zoom = c.z0 + (c.z1 - c.z0) * e; camera.updateProjectionMatrix();
+    const off = camera.position.clone().sub(controls.target).normalize();
+    controls.target.copy(c.from).lerp(c.to, e);
+    camera.position.copy(controls.target).addScaledVector(off, c.d0 + (c.d1 - c.d0) * e);
     if (c.t >= 1) camTween = null;
   }
-  // keep the view over the town
-  const tg = controls.target, clamp = V(THREE.MathUtils.clamp(tg.x, -35, 35), 0, THREE.MathUtils.clamp(tg.z, -32, 24));
-  if (!clamp.equals(tg)) { const d = clamp.sub(tg); tg.add(d); camera.position.add(d); }
-  controls.update();
+  if (!intro.on) {
+    // keep the view over the town
+    const tg = controls.target, clamp = V(THREE.MathUtils.clamp(tg.x, -35, 35), 0, THREE.MathUtils.clamp(tg.z, -32, 24));
+    if (!clamp.equals(tg)) { const d = clamp.sub(tg); tg.add(d); camera.position.add(d); }
+    controls.update();
+  }
+  for (const c of clouds.group.children) {
+    const u = c.userData; u.a += u.s * dt;
+    c.position.x = Math.cos(u.a) * u.r; c.position.z = -6 + Math.sin(u.a) * u.r; c.rotation.y = -u.a + Math.PI / 2;
+  }
 
   for (const a of agents) a.update(dt);
   parade.update(dt);
@@ -369,4 +436,4 @@ function frame() {
   requestAnimationFrame(frame);
 }
 frame();
-window.__town = { state, jumpTo, agents, town, camera, controls };
+window.__town = { state, jumpTo, agents, town, camera, controls, intro, focus };

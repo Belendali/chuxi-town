@@ -95,7 +95,7 @@ function roofMat() {
       }
       for (let y = 0; y < h; y += 32) { g.fillStyle = 'rgba(0,0,0,0.1)'; g.fillRect(0, y, w, 3); }
     });
-    roofMatCache = toon(0xffffff, { unique: true, map: t, side: THREE.DoubleSide });
+    roofMatCache = toon(0xffffff, { unique: true, map: t });
   }
   return roofMatCache;
 }
@@ -173,6 +173,8 @@ export function buildRoof(w, d, h, o = {}) {
   geo.setIndex(idx); geo.computeVertexNormals();
   const g = new THREE.Group();
   g.add(mesh(geo, roofMat()));
+  const under = mesh(geo, toon(o.under ?? C.pinkSoft, { side: THREE.BackSide }), false, true);
+  under.position.y = -0.04; g.add(under);
   const edge = toon(o.edge ?? C.roofEdge);
   for (const s of [1, -1]) {
     const pts = [];
@@ -195,6 +197,13 @@ export function buildRoof(w, d, h, o = {}) {
     const tip = mesh(new THREE.ConeGeometry(0.22, 0.9, 6), toon(C.jade));
     tip.position.copy(rp[sx < 0 ? 0 : rp.length - 1]); tip.rotation.z = -sx * 0.7; g.add(tip);
   }
+  if (o.dragons) {
+    for (const sx of [-1, 1]) {
+      const d = makeQianci(o.dragons, sx);
+      d.position.set(sx * half * 0.86, ry(0.86) + 0.12, 0);
+      g.add(d);
+    }
+  }
   if (o.ornate) {
     const pearl = mesh(new THREE.SphereGeometry(0.42, 12, 10), toon(C.red));
     pearl.position.set(0, h + 0.85, 0); g.add(pearl);
@@ -205,6 +214,23 @@ export function buildRoof(w, d, h, o = {}) {
       fl.position.set(sx * 2.4, h + 0.75, 0); fl.rotation.z = -sx * 0.5; g.add(fl);
     }
   }
+  return g;
+}
+
+// 嵌瓷: a ceramic-mosaic dragon on the ridge, tail at the end, head turned to the centre.
+function makeQianci(s = 1, side = 1) {
+  const g = new THREE.Group(), pts = [];
+  for (let i = 0; i <= 12; i++) { const t = i / 12; pts.push(V(-t * 2.4, Math.sin(t * Math.PI * 1.7) * 0.5 + t * 0.55 + (1 - t) * 0.6, 0)); }
+  g.add(tube(pts, 0.16, toon(C.teal)));
+  for (let i = 1; i < 11; i += 1) {
+    const sp = mesh(new THREE.ConeGeometry(0.07, 0.34, 4), toon(i % 2 ? C.red : C.gold));
+    sp.position.copy(pts[i]).add(V(0, 0.2, 0)); sp.rotation.z = 0.3; g.add(sp);
+  }
+  const head = mesh(new THREE.IcosahedronGeometry(0.28, 0), toon(C.jade, { flatShading: true }));
+  head.position.copy(pts[12]).add(V(-0.12, 0.08, 0)); g.add(head);
+  for (const z of [-0.12, 0.12]) { const h = mesh(new THREE.ConeGeometry(0.05, 0.4, 4), toon(C.gold)); h.position.copy(head.position).add(V(0.12, 0.3, z)); h.rotation.z = 0.6; g.add(h); }
+  const fl = mesh(new THREE.ConeGeometry(0.16, 0.5, 5), toon(C.red)); fl.position.copy(pts[0]).add(V(0.1, 0.25, 0)); fl.rotation.z = -0.5; g.add(fl);
+  g.scale.set(side * s, s, s);
   return g;
 }
 
@@ -262,14 +288,14 @@ export function makeHouse(o = {}) {
     const l = makeLantern(0.4); l.position.set(sx * 1.95, T - 1.0, fz + 0.55); g.add(l); lanterns.push(l);
   }
   // roof + gables
-  const roof = buildRoof(w, d, rh, { curl, ornate: o.ornate, ridge: o.ridge });
+  const roof = buildRoof(w, d, rh, { curl, ornate: o.ornate, ridge: o.ridge, dragons: o.dragons ?? 0.55, under: o.under });
   roof.position.y = T; g.add(roof);
   const depth = d / 2 + 0.9;
   for (const sx of [-1, 1]) {
     const { geo, pts } = gable(d, wallH, rh, curl, depth, T);
-    const m = mesh(geo, stoneMat(0.2, 0.2));
+    const m = mesh(geo, o.gablePink ? toon(0xf19ac0) : stoneMat(0.2, 0.2));
     m.rotation.y = -Math.PI / 2; m.position.x = sx < 0 ? -w / 2 : w / 2 + 0.4; g.add(m);
-    g.add(tube(pts.map(([z, y]) => V(sx * (w / 2 + 0.2), y + 0.05, z)), 0.13, toon(C.pink)));
+    g.add(tube(pts.map(([z, y]) => V(sx * (w / 2 + 0.2), y + 0.05, z)), 0.13, toon(o.gablePink ? C.teal : C.pink)));
   }
   // door trees (appear once bought at the flower street)
   const doorTrees = [];
@@ -403,7 +429,6 @@ function pavingMat() {
 export function buildTown(scene) {
   makeGlowMats();
   const town = { houses: [], stalls: [], lights: [] };
-  scene.add(makeGround());
   const plaza = box(26, 0.08, 13.5, pavingMat(), 0, 0.04, 2); plaza.castShadow = false; scene.add(plaza);
   const street = box(76, 0.06, 4.2, pavingMat(), 0, 0.03, 13.1); street.castShadow = false; scene.add(street);
 
@@ -420,7 +445,7 @@ export function buildTown(scene) {
   };
 
   // --- ancestral hall ---
-  const hall = makeHouse({ w: 16, d: 10, wallH: 4.6, roofH: 3.6, curl: 1.7, ornate: true, couplet: 0, accent: 0xf7a9c8 });
+  const hall = makeHouse({ w: 16, d: 10, wallH: 4.6, roofH: 3.6, curl: 1.7, ornate: true, couplet: 0, accent: 0xf7a9c8, dragons: 1.1, gablePink: true });
   hall.group.position.set(0, 0, -14); scene.add(hall.group);
   const hz = 5; // front of hall in its local space
   const hg = hall.group;
@@ -479,11 +504,11 @@ export function buildTown(scene) {
   // --- houses: front row, back row ---
   // Front-left house has a walled courtyard where the reunion dinner happens.
   const L1 = addHouse(-22, -16.5, { w: 9, d: 6.5, couplet: 1 }, [[-22, -9], [-22, -4.2]]);
-  addHouse(-33, -14, { w: 8, d: 7, couplet: 2, accent: 0xf3c0a0 }, [[-33, -4]]);
-  const R1 = addHouse(21, -14, { w: 9, d: 7, couplet: 2 }, []);
+  addHouse(-33, -14, { w: 8, d: 7, couplet: 2, accent: 0xf3c0a0, gablePink: true }, [[-33, -4]]);
+  const R1 = addHouse(21, -14, { w: 9, d: 7, couplet: 2, gablePink: true }, []);
   addHouse(32, -15, { w: 8, d: 7, couplet: 1, accent: 0xb9e6d8 }, [[32, -5]]);
   addHouse(-14, -30, { w: 10, d: 7, couplet: 0 }, [[-14, -23.5], [-12.5, -23.5], [-12.5, -6]]);
-  addHouse(2, -31.5, { w: 11, d: 7, couplet: 1, accent: 0xf7a9c8 }, [[2, -24.5], [12, -24.5], [12, -6]]);
+  addHouse(2, -31.5, { w: 11, d: 7, couplet: 1, accent: 0xf7a9c8, gablePink: true }, [[2, -24.5], [12, -24.5], [12, -6]]);
   addHouse(18, -30, { w: 10, d: 7, couplet: 2, accent: 0xb9e6d8 }, [[12.5, -23.5], [12.5, -6]]);
   addHouse(-31, -29, { w: 9, d: 7, couplet: 0 }, [[-31, -23.5], [-12.5, -23.5], [-12.5, -6]]);
   addHouse(33, -29, { w: 9, d: 7, couplet: 1 }, [[33, -23], [26.7, -23], [26.7, -6]]);
@@ -562,7 +587,7 @@ export function buildTown(scene) {
   town.drum = drum;
 
   // trees around the edge
-  for (const [x, z, s] of [[-44, -18, 1.2], [44, -20, 1.3], [-46, 4, 1], [45, 6, 1.1], [-8, -42, 1.2], [26, -42, 1], [-40, -40, 1.1]]) {
+  for (const [x, z, s] of [[-44, -18, 1.2], [44, -20, 1.3], [-46, 4, 1], [45, 6, 1.1], [-8, -42, 1.2], [26, -42, 1], [-36, -36, 1.1]]) {
     const t = makeBanyan(s); t.position.set(x, 0, z); t.rotation.y = rnd(0, 6); scene.add(t);
   }
 

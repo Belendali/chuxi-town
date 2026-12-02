@@ -15,9 +15,11 @@ Everything is procedural Three.js (no model files). Open `index.html` through an
 - `src/shichen.js` — the twelve shichen: captions, camera spots, and what everyone does
 - `src/parade.js` — lion dance, dragon dance, drummers
 - `src/fx.js` — fireworks, firecracker sparks, smoke, red paper scraps
-- `src/main.js` — renderer, lighting through the day, time controls, UI
+- `src/landscape.js` — round terrace, lake, layered peaks with mist, sky, clouds
+- `src/paint.js` — the painterly post-process (palette grade, ink lines, paper)
+- `src/main.js` — renderer, opening shot, lighting through the day, time controls, UI
 
-URL options: `?t=0..11` starts at a shichen (0 = 寅 … 11 = 丑), `&still` starts paused.
+URL options: `?t=0..11` starts at a shichen (0 = 寅 … 11 = 丑) and skips the opening shot, `&still` starts paused, `?nointro` skips the opening shot.
 Keys: ← → switch shichen, space play/pause.
 
 Bump `window.__V` in `index.html` on each deploy so browsers fetch fresh scripts.
