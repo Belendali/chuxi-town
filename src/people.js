@@ -1,12 +1,14 @@
 // Townsfolk: tiny toon figures and a simple walker that follows waypoints,
 // wanders inside an area, stands facing something, or sits down.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { toon, mesh, V } from './town.js';
 
 export const OLD_CLOTHES = [0x4a6fa5, 0x5d7f6a, 0x8a7f72, 0x3f5a7a, 0x6b6f8a, 0x9a8a6a, 0x56706a, 0x7a6a8a];
 export const NEW_CLOTHES = [0xe0353b, 0xf07aa8, 0xff9a3c, 0xd02d5a, 0xf2b93a, 0x2fb39b, 0xe85a7a, 0xc9302c];
 const SKIN = [0xf2c9a0, 0xe8b48a, 0xd9a077];
-const HAIR = [0x2a2220, 0x3a2a22, 0x1e1a1a, 0xb8b0a8];
+const HAIR = [0x2a2220, 0x3a2a22, 0x1e1a1a];
+const TRIM = [0xf2c14a, 0xf7efe2, 0x2b2622, 0xd23a32, 0x2fa38c];
 const PANTS = [0x2e2a33, 0x3b3550, 0x4a3a30, 0x2a3a4a];
 
 const G = {};
@@ -18,29 +20,62 @@ function geos() {
   G.head = new THREE.SphereGeometry(0.27, 10, 8);
   G.hair = new THREE.SphereGeometry(0.29, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55);
   G.bun = new THREE.SphereGeometry(0.13, 6, 5);
+  G.hand = new THREE.SphereGeometry(0.085, 6, 5).translate(0, -0.64, 0);
+  G.shoe = new THREE.BoxGeometry(0.19, 0.11, 0.3).translate(0, -0.7, 0.05);
+  G.belt = new THREE.CylinderGeometry(0.375, 0.385, 0.09, 8);
+  G.collar = new THREE.TorusGeometry(0.2, 0.05, 4, 10).rotateX(Math.PI / 2);
+  G.placket = new THREE.BoxGeometry(0.07, 0.86, 0.05);
+  G.knots = mergeGeometries([0.15, 0, -0.15].map((y) => new THREE.SphereGeometry(0.035, 5, 4).translate(0.05, y, 0.03)));
+  G.eyes = mergeGeometries([-1, 1].map((sx) => new THREE.SphereGeometry(0.034, 6, 5).translate(sx * 0.095, 0.03, 0.252)));
+  G.cheeks = mergeGeometries([-1, 1].map((sx) => new THREE.SphereGeometry(0.05, 6, 5).scale(1, 0.6, 0.4).translate(sx * 0.15, -0.06, 0.215)));
+  G.capTop = new THREE.SphereGeometry(0.3, 10, 5, 0, Math.PI * 2, 0, Math.PI * 0.5);
+  G.capKnob = new THREE.SphereGeometry(0.06, 6, 5);
+  G.brim = new THREE.CylinderGeometry(0.55, 0.62, 0.05, 14);
+  G.crown = new THREE.ConeGeometry(0.34, 0.26, 14);
+  G.braid = new THREE.CylinderGeometry(0.06, 0.04, 0.6, 5);
+  G.band = new THREE.TorusGeometry(0.27, 0.04, 4, 12).rotateX(Math.PI / 2);
   return G;
 }
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
+// Styles: short hair, a bun, a long braid, an old man's melon cap, a straw hat, a headband, kids with twin buns.
 export function makeFigure(o = {}) {
   geos();
   const g = new THREE.Group(), inner = new THREE.Group();
   g.add(inner);
-  const legMat = toon(o.pants ?? pick(PANTS));
+  const kid = !!o.kid, elder = !kid && Math.random() < 0.2;
+  const style = o.style ?? (kid ? pick(['twin', 'twin', 'short', 'band']) : pick(elder ? ['melon', 'melon', 'bun', 'short'] : ['short', 'short', 'bun', 'braid', 'band', 'hat']));
+  const legMat = toon(o.pants ?? pick(PANTS)), shoeMat = toon(pick([0x1d1a1e, 0x2b2622, 0x7a2a2a]));
   const legs = [-0.13, 0.13].map((x) => {
-    const l = new THREE.Group(); l.position.set(x, 0.74, 0); l.add(mesh(G.leg, legMat)); inner.add(l); return l;
+    const l = new THREE.Group(); l.position.set(x, 0.74, 0); l.add(mesh(G.leg, legMat), mesh(G.shoe, shoeMat, false, false)); inner.add(l); return l;
   });
   const bodyMat = toon(o.shirt ?? pick(OLD_CLOTHES), { unique: true });
+  const trimMat = toon(pick(TRIM));
   const body = mesh(G.body, bodyMat); body.position.y = 1.2; inner.add(body);
+  // jacket details: belt, standing collar and a placket with knot buttons
+  const belt = mesh(G.belt, trimMat, false, false); belt.position.y = 0.98; inner.add(belt);
+  const collar = mesh(G.collar, trimMat, false, false); collar.position.y = 1.66; inner.add(collar);
+  const pl = new THREE.Group(); pl.position.set(0, 1.22, 0.335); pl.rotation.x = -0.136; inner.add(pl);
+  pl.add(mesh(G.placket, trimMat, false, false), mesh(G.knots, toon(0xf2c14a), false, false));
+  const skinMat = toon(o.skin ?? pick(SKIN));
   const arms = [-0.36, 0.36].map((x) => {
-    const a = new THREE.Group(); a.position.set(x, 1.6, 0); a.rotation.z = x < 0 ? -0.12 : 0.12; a.add(mesh(G.arm, bodyMat)); inner.add(a); return a;
+    const a = new THREE.Group(); a.position.set(x, 1.6, 0); a.rotation.z = x < 0 ? -0.12 : 0.12; a.add(mesh(G.arm, bodyMat), mesh(G.hand, skinMat, false, false)); inner.add(a); return a;
   });
-  const head = mesh(G.head, toon(o.skin ?? pick(SKIN))); head.position.y = 1.92; inner.add(head);
-  const hairMat = toon(o.hair ?? pick(HAIR));
-  const hair = mesh(G.hair, hairMat); hair.position.set(0, 1.95, -0.03); hair.rotation.x = -0.35; inner.add(hair);
-  if (o.bun ?? Math.random() < 0.4) { const b = mesh(G.bun, hairMat); b.position.set(0, 2.08, -0.22); inner.add(b); }
+  const head = mesh(G.head, skinMat); head.position.y = 1.92; inner.add(head);
+  head.add(mesh(G.eyes, toon(0x1d1820), false, false));
+  if (kid || Math.random() < 0.45) head.add(mesh(G.cheeks, toon(0xf28a8a), false, false));
+  const hairMat = toon(o.hair ?? (elder ? 0xc9c2ba : pick(HAIR)));
+  const add = (geo, mat, x, y, z, rx = 0) => { const m = mesh(geo, mat, false, false); m.position.set(x, y, z); m.rotation.x = rx; inner.add(m); return m; };
+  if (style !== 'melon' && style !== 'hat') add(G.hair, hairMat, 0, 1.95, -0.03, -0.35);
+  if (style === 'bun') add(G.bun, hairMat, 0, 2.08, -0.22);
+  if (style === 'twin') { add(G.bun, hairMat, -0.2, 2.12, -0.05); add(G.bun, hairMat, 0.2, 2.12, -0.05); add(G.capKnob, toon(0xe0353b), -0.2, 2.24, -0.05).scale.setScalar(0.9); add(G.capKnob, toon(0xe0353b), 0.2, 2.24, -0.05).scale.setScalar(0.9); }
+  if (style === 'braid') add(G.braid, hairMat, 0, 1.68, -0.27, 0.15);
+  if (style === 'band') add(G.band, toon(0xe0353b), 0, 2.0, -0.02, -0.25);
+  if (style === 'melon') { add(G.capTop, toon(0x22202a), 0, 1.97, 0); add(G.capKnob, toon(0xd23a32), 0, 2.27, 0); }
+  if (style === 'hat') { add(G.hair, hairMat, 0, 1.95, -0.03, -0.35); add(G.brim, toon(0xe2c27a), 0, 2.12, 0); add(G.crown, toon(0xd8b468), 0, 2.27, 0); }
   const hand = new THREE.Group(); hand.position.set(0, 1.2, 0.45); inner.add(hand);
-  inner.scale.setScalar(o.kid ? 0.66 : 1);
+  const sc = kid ? 0.66 : (elder ? 0.94 : 0.96 + Math.random() * 0.1);
+  inner.scale.set(sc * (kid ? 1 : 0.95 + Math.random() * 0.12), sc, sc);
   return { g, inner, legs, arms, bodyMat, hand, head };
 }
 

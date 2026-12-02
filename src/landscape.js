@@ -265,11 +265,56 @@ function mistTexture() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
+// A continuous range: a ring of terrain whose ridge rises and falls around the lake,
+// with peaks, saddles and spurs, low in front so the town stays in view.
+function rangeLayer({ rIn, rOut, hMin, hMax, low, high, frontAz, gap, frontScale, seed }) {
+  _seed = seed;
+  const waves = [2, 3, 5, 7, 9, 13, 17, 23, 31].map((k, i) => ({ k, ph: rand() * 6.28, w: 1 / (1 + i * 0.55) }));
+  const wsum = waves.reduce((t, w) => t + w.w, 0);
+  const spikes = [7, 11, 16, 23, 29].map((k) => ({ k, ph: rand() * 6.28, w: 0.4 + rand() * 0.6 }));
+  const ridge = (a) => { // 0..1: a rolling ridge line with sharp karst peaks standing out of it
+    let v = 0; for (const w of waves) v += w.w * (1 - Math.abs(Math.sin(w.k * a * 0.5 + w.ph)));
+    let p = 0; for (const s of spikes) p = Math.max(p, s.w * Math.pow(1 - Math.abs(Math.sin(s.k * a * 0.5 + s.ph)), 7));
+    return 0.55 * Math.pow(v / wsum, 2.6) + 0.45 * p;
+  };
+  const offs = (a) => 0.5 + 0.18 * Math.sin(3 * a + seed) + 0.1 * Math.sin(7 * a + seed * 2); // ridge line wanders in and out
+  const NA = 420, NR = 18, pos = [], col = [], idx = [], cl = new THREE.Color(low), ch = new THREE.Color(high), c = new THREE.Color();
+  let mx = 0;
+  for (let i = 0; i <= NA; i++) mx = Math.max(mx, ridge((i / NA) * Math.PI * 2));
+  for (let i = 0; i <= NA; i++) {
+    const a = (i / NA) * Math.PI * 2;
+    const d = Math.abs(Math.atan2(Math.sin(a - frontAz), Math.cos(a - frontAz)));
+    const f = THREE.MathUtils.lerp(frontScale, 1, smooth(gap * 0.4, gap + 0.9, d));
+    const H = (hMin + (hMax - hMin) * ridge(a) / mx) * f, t0 = offs(a);
+    for (let j = 0; j <= NR; j++) {
+      const t = j / NR, r = rIn + (rOut - rIn) * t;
+      // cross-section: steep rise to the ridge line at t0, longer fall behind it
+      const prof = t < t0 ? Math.pow(Math.sin((t / t0) * Math.PI / 2), 2.4) : Math.pow(Math.cos(((t - t0) / (1 - t0)) * Math.PI / 2), 1.4);
+      const jit = j === 0 || j === NR ? 0 : (rand() - 0.5) * 0.22 * H;
+      const y = Math.max(0, H * prof + jit * prof);
+      pos.push(DISC.x + Math.cos(a) * r, -2.7 + y, DISC.z + Math.sin(a) * r);
+      const k = H > 0 ? y / (hMax * 0.9) : 0;
+      c.copy(cl).lerp(ch, THREE.MathUtils.clamp(Math.pow(k, 0.8), 0, 1));
+      col.push(c.r, c.g, c.b);
+    }
+  }
+  for (let i = 0; i < NA; i++) for (let j = 0; j < NR; j++) {
+    const A = i * (NR + 1) + j, B = A + NR + 1;
+    idx.push(A, B, A + 1, A + 1, B, B + 1);
+  }
+  let geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setIndex(idx);
+  geo = geo.toNonIndexed(); geo.computeVertexNormals();
+  return mesh(geo, toon(0xffffff, { unique: true, vertexColors: true, flatShading: true, side: THREE.DoubleSide }), false, false);
+}
+
 export function makeMountains(frontAz) {
   const g = new THREE.Group();
-  g.add(peakLayer({ rMin: 74, rMax: 96, n: 26, hMin: 12, hMax: 30, wMin: 8, wMax: 13, low: 0x2f9a84, high: 0xbfead2, frontAz, gap: 0.75, frontScale: 0.35 }));
-  g.add(peakLayer({ rMin: 108, rMax: 150, n: 30, hMin: 26, hMax: 56, wMin: 13, wMax: 21, low: 0xcf6c9e, high: 0xfadbe6, frontAz, gap: 0.35, frontScale: 0.45 }));
-  g.add(peakLayer({ rMin: 170, rMax: 240, n: 34, hMin: 48, hMax: 96, wMin: 22, wMax: 34, low: 0x6f6cc4, high: 0xeee6fa, frontAz, gap: 0, frontScale: 0.6 }));
+  g.add(rangeLayer({ rIn: 80, rOut: 114, hMin: 2, hMax: 36, low: 0x2f9a84, high: 0xcdeedb, frontAz, gap: 1.0, frontScale: 0, seed: 11 }));
+  g.add(rangeLayer({ rIn: 110, rOut: 178, hMin: 8, hMax: 74, low: 0xcf6c9e, high: 0xfbe0ea, frontAz, gap: 0.5, frontScale: 0.22, seed: 29 }));
+  g.add(rangeLayer({ rIn: 172, rOut: 300, hMin: 26, hMax: 135, low: 0x6f6cc4, high: 0xf1eafb, frontAz, gap: 0.12, frontScale: 0.5, seed: 47 }));
   // mist rings
   const tex = mistTexture();
   for (const [y, size, op] of [[3, 420, 0.32], [12, 560, 0.26], [24, 700, 0.2]]) {

@@ -33,10 +33,11 @@ camera.position.copy(HOME.target).addScaledVector(CAM_DIR, HOME.dist);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.copy(HOME.target);
 controls.enableDamping = true; controls.dampingFactor = 0.08;
-controls.minDistance = 26;
+controls.minDistance = 9;
+controls.zoomToCursor = true;
 controls.minPolarAngle = 0.4; controls.maxPolarAngle = 1.28;
 controls.screenSpacePanning = false;
-controls.zoomSpeed = 0.9;
+controls.zoomSpeed = 1.2;
 
 let homeDist = HOME.dist;
 function resize() {
@@ -142,7 +143,8 @@ const api = {
     return vs;
   },
   carryTree(a, instant) {
-    const s = town.stalls[Math.floor(Math.random() * town.stalls.length)];
+    const treeStalls = town.stalls.filter((x) => x.trees.length);
+    const s = treeStalls[Math.floor(Math.random() * treeStalls.length)];
     a.goTo(s.front, s.stand, instant, () => {
       const t = makeMandarin(0.5); t.position.set(0, -0.45, 0.05); a.setItem(t);
       a.mode = 'go'; a.look = null;
@@ -370,6 +372,24 @@ function follow(idx) {
   focus(V(x, 0, z), THREE.MathUtils.clamp((zoom ?? 2) * 0.85, 1.15, 1.9), 3.2);
 }
 controls.addEventListener('start', () => { camTween = null; });
+// zoom: buttons, + / - keys, double-click to fly in on a spot
+function zoomBy(f) {
+  const s0 = sph(), d1 = THREE.MathUtils.clamp(s0.d * f, controls.minDistance, controls.maxDistance);
+  camTween = { from: controls.target.clone(), to: controls.target.clone(), a0: s0.az, a1: s0.az, p0: s0.polar, p1: s0.polar, d0: s0.d, d1, t: 0, dur: 0.6 };
+}
+document.getElementById('zin').onclick = () => zoomBy(0.6);
+document.getElementById('zout').onclick = () => zoomBy(1.65);
+addEventListener('keydown', (e) => { if (e.key === '=' || e.key === '+') zoomBy(0.6); if (e.key === '-' || e.key === '_') zoomBy(1.65); });
+const ray = new THREE.Raycaster(), ground = new THREE.Plane(V(0, 1, 0), 0);
+renderer.domElement.addEventListener('dblclick', (e) => {
+  const r = renderer.domElement.getBoundingClientRect();
+  ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+  const hit = ray.ray.intersectPlane(ground, V());
+  if (!hit) return;
+  const s0 = sph(), d1 = Math.max(controls.minDistance, s0.d * 0.5);
+  camTween = { from: controls.target.clone(), to: hit, a0: s0.az, a1: s0.az, p0: s0.polar, p1: s0.polar, d0: s0.d, d1, t: 0, dur: 1.2 };
+});
+
 addEventListener('keydown', (e) => {
   if (e.key === 'ArrowRight') jumpTo((state.idx + 1) % 12);
   if (e.key === 'ArrowLeft') jumpTo((state.idx + 11) % 12);
