@@ -1,0 +1,158 @@
+// The twelve shichen of New Year's Eve, in the order the day unfolds (寅 → 丑).
+// Each one has its caption, a few spots to fly the camera to, and a setup that tells the townsfolk what to do.
+import { V } from './town.js';
+
+const P = (x, z) => V(x, 0, z);
+
+export const SHICHEN = [
+  {
+    zhi: '寅', start: 3, range: '03:00–05:00', title: '灶火先醒', en: 'Before dawn, the stoves wake first',
+    desc: '天还没亮，阿嬷已经起身生火烧水。巷口有人拿着扫帚，把门前扫干净迎新年。',
+    spots: [['扫街的人', 0, -5, 1.8], ['灶间炊烟', -22, -14, 1.6]],
+    setup(api, inst) {
+      api.adults(3).forEach((a) => { a.wander(api.AREAS.fronts, inst); api.broom(a); a.anim = 'sweep'; });
+      const e = api.adults(1)[0]; e.goTo(P(-1.2, -3.6), api.town.hall.door, inst, (x) => (x.anim = 'bow'));
+    },
+  },
+  {
+    zhi: '卯', start: 5, range: '05:00–07:00', title: '贴春联，挂灯笼', en: 'Couplets go up on every door',
+    desc: '天色转亮，家家户户在门边贴上新春联、门上贴“福”，花街的摊主开始搬货摆摊。',
+    spots: [['贴春联', 21, -6, 2.4], ['祠堂', 0, -6, 1.6], ['花街摆摊', 0, 14, 1.5]],
+    setup(api, inst) {
+      api.vendorsTo(5, inst);
+      api.adults(7).forEach((a) => {
+        const d = a.home.door;
+        a.goTo(d.clone().add(V(0, 0, -0.6)), d.clone().add(V(0, 0, -4)), true, (x) => (x.anim = 'paste'));
+      });
+      api.kids(3).forEach((a) => a.wander(api.AREAS.plaza, inst));
+    },
+  },
+  {
+    zhi: '辰', start: 7, range: '07:00–09:00', title: '花街开市', en: 'The flower street opens',
+    desc: '年桔、水仙、桃花、菊花摆满整条街。早到的人慢慢逛，先挑最好看的那一对年桔。',
+    spots: [['花街', -10, 13, 1.8], ['桃花摊', 20, 14, 2.4]],
+    setup(api, inst) {
+      api.vendorsTo(9, inst);
+      api.adults(13).forEach((a) => a.wander(api.AREAS.street, inst));
+      api.adults(2).forEach((a) => a.wander(api.AREAS.fronts, inst));
+      api.kids(4).forEach((a) => a.wander(api.AREAS.plaza, inst));
+    },
+  },
+  {
+    zhi: '巳', start: 9, range: '09:00–11:00', title: '买年桔，买花', en: 'Carrying mandarin trees home',
+    desc: '花街最热闹的时候。一对年桔抬回家摆在门口，“桔”就是“吉”，大吉大利。',
+    spots: [['花街人潮', 0, 13, 1.7], ['门口的年桔', -33, -7, 2.4]],
+    setup(api, inst) {
+      api.vendorsTo(9, inst);
+      api.adults(9).forEach((a) => api.carryTree(a, inst));
+      api.adults(13).forEach((a) => a.wander(api.AREAS.street, inst));
+      api.kids(4).forEach((a) => a.wander(api.AREAS.street, inst));
+    },
+  },
+  {
+    zhi: '午', start: 11, range: '11:00–13:00', title: '拜老爷，敬祖先', en: 'Offerings at the ancestral hall',
+    desc: '祠堂前摆上供桌，果品、红烛、清香一炷。一家人依次上香，鞭炮一响，香烟袅袅。',
+    spots: [['供桌', 0, -2, 2.6], ['鞭炮', 8, -2, 2.4]],
+    setup(api, inst) {
+      const c = api.town.hall.offeringPos;
+      api.vendorsTo(4, inst);
+      const elder = api.adults(1)[0];
+      elder.goTo(c.clone().add(V(0, 0, 1.6)), c, inst, (x) => (x.anim = 'bow'));
+      api.arc(c, 3.2, 6.5, -1.15, 1.15, 15).forEach((p) => api.adults(1).forEach((a) => a.goTo(p, c, inst, (x) => Math.random() < 0.4 && (x.anim = 'bow'))));
+      api.arc(c, 6.5, 8.5, -0.9, 0.9, 4).forEach((p) => api.kids(1).forEach((a) => a.goTo(p, c, inst)));
+    },
+  },
+  {
+    zhi: '未', start: 13, range: '13:00–15:00', title: '舞狮舞龙', en: 'Lion and dragon dance',
+    desc: '锣鼓一起，醒狮和金龙从祠堂前出发，绕着花街游一圈。孩子们追在狮子后面跑。',
+    spots: [['醒狮', 0, 6, 1.8], ['锣鼓', -8.5, 4.5, 2.6], ['金龙', 0, 13, 1.6]],
+    setup(api, inst) {
+      const { parade } = api;
+      const n = 30;
+      for (let i = 0; i < n; i++) {
+        const { p, tan } = parade.at((i / n) * parade.L);
+        const side = i % 2 ? 1 : -1, off = 2.3 + Math.random() * 0.9;
+        const q = V(p.x + tan.z * side * off, 0, p.z - tan.x * side * off);
+        const a = api.take(1, (x) => !x.vendor)[0];
+        if (!a) break;
+        a.goTo(q, p, inst, (x) => Math.random() < 0.35 && (x.anim = 'cheer'));
+      }
+      api.kids(5).forEach((a, i) => {
+        a.reset(); a.g.visible = true;
+        if (inst) a.g.position.copy(parade.lionPos);
+        a.chase = () => {
+          const L = parade.lionPos, r = parade.lion.g.rotation.y;
+          return V(L.x - Math.sin(r) * (2.5 + i * 0.8) + (i - 2) * 0.5, 0, L.z - Math.cos(r) * (2.5 + i * 0.8));
+        };
+      });
+    },
+  },
+  {
+    zhi: '申', start: 15, range: '15:00–17:00', title: '洗橘子水，换新衣', en: 'A mandarin bath and new clothes',
+    desc: '大木盆里泡上柑橘叶和橘子，洗一洗橘子水，去旧迎新。洗完换上一身新衣裳，满街都红了起来。',
+    spots: [['橘子水', 17.2, -6, 2.8], ['新衣裳', 0, 3, 1.8]],
+    setup(api, inst) {
+      const c = api.town.tub.pos;
+      api.arc(c, 1.5, 1.8, Math.PI * 0.2, Math.PI * 1.6, 3).forEach((p) => api.kids(1).forEach((a) => a.goTo(p, c, inst, (x) => (x.anim = 'cheer'))));
+      api.arc(c, 2.6, 3.0, -0.6, 0.6, 2).forEach((p) => api.adults(1).forEach((a) => a.goTo(p, c, inst)));
+      api.vendorsTo(4, inst);
+      api.adults(10).forEach((a) => a.wander(api.AREAS.plaza, inst));
+      api.adults(6).forEach((a) => a.wander(api.AREAS.street, inst));
+      api.kids(3).forEach((a) => a.wander(api.AREAS.plaza, inst));
+    },
+  },
+  {
+    zhi: '酉', start: 17, range: '17:00–19:00', title: '回家做饭', en: 'Everyone heads home to cook',
+    desc: '街上渐渐空了，家家灶间冒起炊烟，灯笼一盏盏亮起来。厨房里卤鹅、粿、鱼丸都在准备。',
+    spots: [['炊烟', -10, -22, 1.4], ['回家的人', 0, 4, 1.7]],
+    setup(api, inst) {
+      if (inst) api.adults(9).forEach((a) => { a.wander(Math.random() < 0.5 ? api.AREAS.plaza : api.AREAS.street, true); a.goHome(false); });
+    },
+  },
+  {
+    zhi: '戌', start: 19, range: '19:00–21:00', title: '围炉吃年夜饭', en: 'The reunion dinner',
+    desc: '一家人围着火锅坐下，长辈给孩子派压岁钱。院子里热气腾腾，外头的街安安静静。',
+    spots: [['围炉', -22, -9, 3.0], ['安静的街', 0, 12, 1.5]],
+    setup(api, inst) {
+      const cy = api.town.courtyard;
+      const fam = api.take(8, (a) => a.home === api.town.L1);
+      fam.filter((a) => !a.kid).forEach((a, i) => {
+        if (!a.g.visible) { a.g.visible = true; a.g.position.copy(a.home.door); }
+        a.goTo(cy.seats[i * 1 + (i > 2 ? 2 : 0)], cy.center, inst, (x) => { x.sit(true, cy.center); x.anim = 'eat'; });
+      });
+      fam.filter((a) => a.kid).forEach((a) => {
+        if (!a.g.visible) { a.g.visible = true; a.g.position.copy(a.home.door); }
+        a.wander(cy.area, inst); api.redEnvelope(a);
+      });
+    },
+  },
+  {
+    zhi: '亥', start: 21, range: '21:00–23:00', title: '夜逛花街', en: 'A night stroll on the flower street',
+    desc: '吃饱了出门走走。夜里的花街挂满灯笼，孩子们提着小灯笼跑来跑去，摊主吆喝最后一批年花。',
+    spots: [['夜花街', 0, 13, 1.7], ['提灯的孩子', 0, 3, 2.0]],
+    setup(api, inst) {
+      api.vendorsTo(5, inst);
+      api.adults(14).forEach((a) => a.wander(api.AREAS.street, inst));
+      api.kids(6).forEach((a) => { a.wander(api.AREAS.plaza, inst); api.lantern(a); });
+    },
+  },
+  {
+    zhi: '子', start: 23, range: '23:00–01:00', title: '鞭炮齐鸣，迎新年', en: 'Firecrackers at midnight',
+    desc: '子时一到，祠堂前的长鞭炮炸响，烟花一朵接一朵照亮整个小镇。新的一年来了。',
+    spots: [['鞭炮', 8, -2, 2.4], ['烟花', 0, -20, 0.9]],
+    setup(api, inst) {
+      const c = V(8, 0, -1.5);
+      const crowd = api.take(30, (a) => !a.vendor);
+      const pts = api.arc(c, 4.5, 10, -1.5, 1.3, crowd.length);
+      crowd.forEach((a, i) => a.goTo(pts[i], c, inst, (x) => (x.kid || Math.random() < 0.3) && (x.anim = 'cheer')));
+    },
+  },
+  {
+    zhi: '丑', start: 1, range: '01:00–03:00', title: '满地红纸，守岁', en: 'Red paper everywhere, keeping watch',
+    desc: '人散了，祠堂前铺满红色的鞭炮纸屑。守岁的人家灯还亮着，等着天亮去拜年。',
+    spots: [['满地红纸', 7, -1, 2.6], ['守岁的灯', -22, -10, 2.4]],
+    setup(api, inst) {
+      api.adults(2).forEach((a) => a.wander(api.AREAS.plaza, inst));
+    },
+  },
+];

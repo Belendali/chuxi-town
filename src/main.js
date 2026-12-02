@@ -1,0 +1,372 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { buildTown, glow, makeMandarin, makeLantern, V } from './town.js';
+import { Agent } from './people.js';
+import { Sparks, Smoke, Scraps } from './fx.js';
+import { Parade } from './parade.js';
+import { SHICHEN } from './shichen.js';
+
+// ---------- renderer / camera ----------
+const stage = document.getElementById('stage');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+stage.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xf3ece0);
+const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 600);
+const CAM_DIR = V(-0.55, 0.78, 1).normalize();
+const HOME_TARGET = V(0, 0, -1);
+camera.position.copy(HOME_TARGET).addScaledVector(CAM_DIR, 150);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.copy(HOME_TARGET);
+controls.enableDamping = true; controls.dampingFactor = 0.08;
+controls.minZoom = 0.6; controls.maxZoom = 3.5;
+controls.minPolarAngle = 0.45; controls.maxPolarAngle = 1.15;
+controls.screenSpacePanning = false;
+controls.zoomSpeed = 1.2;
+
+let viewH = 26;
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight, a = w / h;
+  viewH = Math.max(25, 25 / a);
+  camera.left = -viewH * a; camera.right = viewH * a; camera.top = viewH; camera.bottom = -viewH;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+  composer.setSize(w, h);
+  bloom.setSize(w, h);
+  sparks.mat.size = 4 * Math.min(devicePixelRatio, 2);
+}
+
+// ---------- lights ----------
+const hemi = new THREE.HemisphereLight(0xffffff, 0xb09a80, 1);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffffff, 1.4);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 300 });
+sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
+scene.add(sun, sun.target);
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.8, 0.5, 0.82);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+// ---------- world ----------
+await Promise.race([document.fonts.load('46px "Ma Shan Zheng"').catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
+const town = buildTown(scene);
+const sparks = new Sparks(scene);
+const smoke = new Smoke(scene);
+const scraps = new Scraps(scene, V(7.5, 0, -1));
+const parade = new Parade(scene);
+resize();
+addEventListener('resize', resize);
+
+// ---------- people ----------
+const agents = [];
+const homes = town.houses;
+for (let i = 0; i < 8; i++) agents.push(new Agent(town.L1, i >= 6));
+homes.forEach((h) => {
+  if (h === town.L1) return;
+  for (let i = 0; i < 4; i++) agents.push(new Agent(h, i === 3));
+});
+const vendors = [];
+for (let i = 0; i < 9; i++) { const a = new Agent(homes[1 + (i % (homes.length - 1))], false); a.vendor = true; vendors.push(a); agents.push(a); }
+agents.forEach((a) => scene.add(a.g));
+const family = agents.filter((a) => a.home === town.L1);
+
+const AREAS = {
+  street: { x: [-32, 32], z: [12.2, 14.6] },
+  plaza: { x: [-9.5, 9.5], z: [-1.5, 7.5] },
+  fronts: { x: [-34, 34], z: [-6.5, -3.8] },
+  tub: { x: [15.5, 19.5], z: [-5.5, -3.5] },
+  courtyard: town.courtyard.area,
+};
+
+// ---------- small helpers handed to the schedule ----------
+const shuffle = (arr) => { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; };
+function arc(center, rMin, rMax, a0, a1, n) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const a = a0 + (a1 - a0) * (n === 1 ? 0.5 : i / (n - 1)) + (Math.random() - 0.5) * 0.12;
+    const r = rMin + Math.random() * (rMax - rMin);
+    out.push(V(center.x + Math.sin(a) * r, 0, center.z + Math.cos(a) * r));
+  }
+  return out;
+}
+let doorTreeCount = 0;
+const doorTrees = homes.flatMap((h) => h.doorTrees);
+function setDoorTrees(n) { doorTreeCount = Math.min(n, doorTrees.length); doorTrees.forEach((t, i) => (t.visible = i < doorTreeCount)); }
+function stallTreesLeft(fraction) {
+  town.stalls.forEach((s) => s.trees.forEach((t, i) => (t.visible = s.items[0].visible && i / s.trees.length < fraction)));
+}
+
+const api = {
+  town, agents, vendors, family, AREAS, arc, parade,
+  free: null,
+  take(n, filter = () => true) {
+    const out = [];
+    for (let i = 0; i < api.free.length && out.length < n;) {
+      if (filter(api.free[i])) out.push(api.free.splice(i, 1)[0]); else i++;
+    }
+    return out;
+  },
+  adults: (n) => api.take(n, (a) => !a.kid && !a.vendor),
+  kids: (n) => api.take(n, (a) => a.kid),
+  vendorsTo(n, instant) {
+    const vs = api.take(n, (a) => a.vendor);
+    vs.forEach((a, i) => { const s = town.stalls[(i * 2) % town.stalls.length]; a.goTo(s.stand, s.front, instant); });
+    return vs;
+  },
+  carryTree(a, instant) {
+    const s = town.stalls[Math.floor(Math.random() * town.stalls.length)];
+    a.goTo(s.front, s.stand, instant, () => {
+      const t = makeMandarin(0.5); t.position.set(0, -0.45, 0.05); a.setItem(t);
+      a.mode = 'go'; a.look = null;
+      a.path = [...a.home.route.slice().reverse().map((p) => p.clone()), a.home.door.clone()];
+      a.onArrive = () => { a.setItem(null); setDoorTrees(doorTreeCount + 1); a.hide(); a.wander(AREAS.street, false); };
+    });
+  },
+  lantern(a) { const l = makeLantern(0.18); l.position.set(0, 0.2, 0.15); a.setItem(l); },
+  redEnvelope(a) { const e = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.3, 0.04), new THREE.MeshToonMaterial({ color: 0xd9302c })); a.setItem(e); },
+  broom(a) {
+    const b = new THREE.Group();
+    const st = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.4, 4), new THREE.MeshToonMaterial({ color: 0x8a6a3a })); st.rotation.x = 1.1; b.add(st);
+    const head = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.4, 6), new THREE.MeshToonMaterial({ color: 0xd8c27a })); head.position.set(0, -0.5, 0.45); b.add(head);
+    a.setItem(b);
+  },
+};
+
+// ---------- time ----------
+// dayPos runs 0..12 through the shichen in the order of the day: 寅 … 丑.
+const state = { dayPos: 0.3, idx: -1, auto: true, jump: null, secPerShichen: 16 };
+const START_HOURS = SHICHEN.map((s) => s.start);
+const hourOf = (dp) => (3 + dp * 2) % 24;
+
+function applyShichen(idx, instant) {
+  state.idx = idx;
+  const S = SHICHEN[idx];
+  api.free = shuffle(agents.slice());
+  // set dressing by time of day
+  town.stalls.forEach((s) => s.items.forEach((it) => (it.visible = idx >= 2 && idx <= 9)));
+  stallTreesLeft(idx <= 3 ? 1 : 0.34);
+  town.hall.offering.visible = idx >= 4 && idx <= 5;
+  town.tub.group.visible = idx >= 6 && idx <= 7;
+  town.drum.visible = idx === 5;
+  parade.setActive(idx === 5);
+  if (idx < 3 || idx === 0) setDoorTrees(0);
+  else if (idx === 3) setDoorTrees(instant ? Math.floor(doorTrees.length * 0.35) : 0);
+  else setDoorTrees(doorTrees.length);
+  homes.concat([town.hall]).forEach((h, i) => {
+    const show = idx >= 1;
+    if (idx === 1 && !instant) setTimeout(() => (h.couplets.visible = true), 600 + i * 900);
+    else h.couplets.visible = show;
+  });
+  const wearNew = idx >= 6;
+  agents.forEach((a, i) => a.wearNew(wearNew, wearNew && idx === 6 && !instant ? 1 + Math.random() * 8 : 0));
+  if (instant) agents.forEach((a) => { a.clothesT = wearNew ? 1 : 0; a.fig.bodyMat.color.copy(a.oldColor).lerp(a.newColor, a.clothesT); });
+  if (idx === 10) scraps.set(instant ? 300 : scraps.n);
+  else if (idx === 11) scraps.set(scraps.cap);
+  else scraps.set(0);
+  town.firecracker.segs.forEach((s) => (s.visible = true));
+  state.burnt = 0;
+
+  agents.forEach((a) => { a.setItem(null); a.anim = null; });
+  S.setup(api, instant);
+  for (const a of api.free) a.goHome(instant);
+  updateCaption(idx);
+}
+
+// ---------- lighting keyframes ----------
+const K = [
+  [0, 0x1a1e48, 0x8fa2ff, 0.35, 0x5560a8, 0x2a2340, 0.5, 1],
+  [4, 0x22265a, 0x8fa2ff, 0.35, 0x5a64ac, 0x2a2340, 0.5, 1],
+  [5.5, 0xd89ab8, 0xffa8a0, 0.7, 0x9aa0d8, 0x6a4f5a, 0.7, 0.55],
+  [7, 0xf6e4d0, 0xffd6a8, 1.2, 0xd8e2ff, 0x9a8070, 0.9, 0.05],
+  [10, 0xf4ede2, 0xfff2de, 1.5, 0xe8f0ff, 0xb09a80, 1.0, 0],
+  [14, 0xf4ede2, 0xffffff, 1.55, 0xeef4ff, 0xb09a80, 1.0, 0],
+  [16.5, 0xf6e0c8, 0xffd29a, 1.35, 0xf0e0d0, 0xa08070, 0.95, 0],
+  [18, 0xf2a8a0, 0xff9a6a, 0.95, 0xd0a0c0, 0x7a5060, 0.8, 0.35],
+  [19.3, 0x4a3f86, 0xb08ad0, 0.45, 0x7070b0, 0x40304a, 0.6, 0.85],
+  [21, 0x1a1e48, 0x8fa2ff, 0.35, 0x5560a8, 0x2a2340, 0.5, 1],
+  [24, 0x1a1e48, 0x8fa2ff, 0.35, 0x5560a8, 0x2a2340, 0.5, 1],
+];
+const cA = new THREE.Color(), cB = new THREE.Color();
+let night = 0;
+function light(hour) {
+  let k = 0; while (k < K.length - 2 && hour > K[k + 1][0]) k++;
+  const a = K[k], b = K[k + 1], t = THREE.MathUtils.clamp((hour - a[0]) / (b[0] - a[0]), 0, 1), s = t * t * (3 - 2 * t);
+  const mix = (i, target) => target.copy(cA.setHex(a[i])).lerp(cB.setHex(b[i]), s);
+  mix(1, scene.background);
+  mix(2, sun.color); sun.intensity = THREE.MathUtils.lerp(a[3], b[3], s) * 1.0;
+  mix(4, hemi.color); mix(5, hemi.groundColor); hemi.intensity = THREE.MathUtils.lerp(a[6], b[6], s) * 1.0;
+  night = THREE.MathUtils.lerp(a[7], b[7], s);
+  // sun arc during the day, a cool moon from the side at night
+  const dayAng = ((hour - 6) / 12) * Math.PI;
+  const dir = night > 0.5 ? V(-0.6, 0.75, 0.35) : V(Math.cos(dayAng) * 0.8, Math.max(0.35, Math.sin(dayAng)), 0.55);
+  sun.position.copy(controls.target).addScaledVector(dir.normalize(), 120);
+  sun.target.position.copy(controls.target);
+  glow.lantern.emissiveIntensity = 0.15 + night * 2.2;
+  glow.window.emissiveIntensity = night * 1.4;
+  town.lights.forEach((l) => (l.intensity = night * 9));
+  bloom.strength = 0.1 + night * 0.6;
+  bloom.threshold = night > 0.4 ? 0.72 : 0.92;
+  smoke.tint = 0.45 + (1 - night) * 0.55;
+  document.body.classList.toggle('night', night > 0.55);
+}
+
+// ---------- per-frame events ----------
+let acc = { smoke: 0, fire: 0, crack: 0 };
+function events(dt, idx, p) {
+  const t = performance.now() / 1000;
+  // chimney smoke: early fires at 寅, cooking at 酉/戌
+  const chim = idx === 0 ? 2 : idx === 7 ? homes.length : idx === 8 ? 5 : 0;
+  acc.smoke += dt;
+  if (acc.smoke > 0.35) {
+    acc.smoke = 0;
+    for (let i = 0; i < chim; i++) smoke.emit(homes[i].smoke, { size: 1.0, rise: 1.6, life: 5, opacity: 0.45, color: 0xefe8e0 });
+    if (idx === 4) { smoke.emit(town.hall.incense, { size: 0.4, rise: 0.9, life: 4, opacity: 0.35, spread: 0.1, grow: 2 }); }
+    if (idx === 6) smoke.emit(V(town.tub.pos.x, 0.9, town.tub.pos.z), { size: 0.7, rise: 0.8, life: 2.5, opacity: 0.3, spread: 1.2 });
+  }
+  // firecrackers: a short string at noon offerings, a long roaring one at midnight
+  const fcActive = (idx === 4 && p > 0.35 && p < 0.65) || idx === 10;
+  town.fcLight.intensity = 0;
+  if (fcActive) {
+    const segs = town.firecracker.segs;
+    state.burnt = (state.burnt || 0) + dt * 6;
+    if (state.burnt >= segs.length + 6) { state.burnt = 0; segs.forEach((s) => (s.visible = true)); }
+    const k = Math.min(segs.length - 1, Math.floor(state.burnt));
+    for (let i = segs.length - 1; i > segs.length - 1 - k; i--) segs[i].visible = false;
+    const top = town.firecracker.top;
+    const fire = V(top.x + 0.05, top.y - 0.25 - (segs.length - k) * 0.12, top.z);
+    if (state.burnt < segs.length) {
+      sparks.crackle(fire.x, fire.y, fire.z, 14);
+      acc.crack += dt;
+      if (acc.crack > 0.08) { acc.crack = 0; smoke.emit(fire, { size: 0.9, rise: 1.4, life: 3, opacity: 0.55, color: 0xdcd6cf, spread: 0.6 }); }
+      town.fcLight.intensity = (Math.random() < 0.5 ? 7 : 2) * (0.4 + night);
+      if (idx === 10) scraps.set(scraps.n + dt * 30);
+    }
+  }
+  // fireworks
+  const rate = idx === 10 ? 2.2 : idx === 9 && p > 0.6 ? 0.35 : idx === 11 && p < 0.15 ? 0.5 : 0;
+  acc.fire += dt * rate;
+  while (acc.fire > 1) {
+    acc.fire -= 1;
+    const hues = [0xff4a6a, 0xffc040, 0x5ad0ff, 0xff7ad0, 0x8aff8a, 0xffffff];
+    sparks.rocket(-24 + Math.random() * 48, -30 + Math.random() * 22, 16 + Math.random() * 9, hues[Math.floor(Math.random() * hues.length)]);
+  }
+  // reunion dinner glow
+  town.tableLight.intensity = idx === 8 ? 8 * (0.8 + Math.sin(t * 9) * 0.1) : 0;
+  glow.fire.emissiveIntensity = idx === 8 ? 1.6 : 0.3;
+}
+
+// ---------- UI ----------
+const strip = document.getElementById('strip');
+SHICHEN.forEach((s, i) => {
+  const b = document.createElement('button');
+  b.className = 'sc';
+  b.innerHTML = `<b>${s.zhi}</b><small>${s.range}</small>`;
+  b.onclick = () => jumpTo(i);
+  strip.appendChild(b);
+});
+const prog = document.getElementById('prog');
+const cap = {
+  time: document.getElementById('c-time'), title: document.getElementById('c-title'), en: document.getElementById('c-en'),
+  desc: document.getElementById('c-desc'), spots: document.getElementById('c-spots'), card: document.getElementById('card'),
+};
+function updateCaption(idx) {
+  const S = SHICHEN[idx];
+  [...strip.children].forEach((b, i) => b.classList.toggle('on', i === idx));
+  strip.children[idx].scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+  cap.card.classList.remove('in'); void cap.card.offsetWidth; cap.card.classList.add('in');
+  cap.time.textContent = `${S.zhi}时 · ${S.range}`;
+  cap.title.textContent = S.title;
+  cap.en.textContent = S.en;
+  cap.desc.textContent = S.desc;
+  cap.spots.innerHTML = '';
+  S.spots.forEach(([label, x, z, zoom]) => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.onclick = () => focus(V(x, 0, z), zoom ?? 2.0);
+    cap.spots.appendChild(b);
+  });
+}
+function jumpTo(i) {
+  state.auto = false; syncAuto();
+  state.jump = { from: state.dayPos, to: i + 0.5, t: 0 };
+  applyShichen(i, true);
+}
+const autoBtn = document.getElementById('auto');
+function syncAuto() { autoBtn.classList.toggle('on', state.auto); autoBtn.querySelector('span').textContent = state.auto ? '暂停' : '自动播放'; }
+autoBtn.onclick = () => { state.auto = !state.auto; syncAuto(); };
+document.getElementById('reset').onclick = () => focus(HOME_TARGET, 1);
+syncAuto();
+
+let camTween = null;
+function focus(p, zoom) { camTween = { from: controls.target.clone(), to: p.clone(), z0: camera.zoom, z1: zoom, t: 0 }; }
+addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight') jumpTo((state.idx + 1) % 12);
+  if (e.key === 'ArrowLeft') jumpTo((state.idx + 11) % 12);
+  if (e.key === ' ') { state.auto = !state.auto; syncAuto(); }
+});
+
+// ---------- loop ----------
+const params = new URLSearchParams(location.search);
+const startIdx = params.has('t') ? (+params.get('t') % 12) : 2;
+state.dayPos = startIdx + 0.5;
+applyShichen(startIdx, true);
+if (params.has('still')) { state.auto = false; syncAuto(); }
+
+const clock = new THREE.Clock();
+let first = true;
+function frame() {
+  const rawDt = Math.min(clock.getDelta(), 0.5), dt = Math.min(rawDt, 0.05);
+  if (state.jump) {
+    const j = state.jump; j.t = Math.min(1, j.t + rawDt / 1.4);
+    const e = j.t < 0.5 ? 2 * j.t * j.t : 1 - Math.pow(-2 * j.t + 2, 2) / 2;
+    state.dayPos = j.from + (j.to - j.from) * e;
+    if (j.t >= 1) state.jump = null;
+  } else if (state.auto) {
+    state.dayPos += rawDt / state.secPerShichen;
+    if (state.dayPos >= 12) state.dayPos -= 12;
+    const idx = Math.floor(state.dayPos);
+    if (idx !== state.idx) applyShichen(idx, false);
+  }
+  const hour = hourOf(state.dayPos);
+  light(hour);
+  prog.style.width = `${(state.dayPos / 12) * 100}%`;
+  events(dt, state.idx, state.dayPos - Math.floor(state.dayPos));
+
+  if (camTween) {
+    const c = camTween; c.t = Math.min(1, c.t + rawDt / 1.1);
+    const e = 1 - Math.pow(1 - c.t, 3);
+    const delta = c.from.clone().lerp(c.to, e).sub(controls.target);
+    controls.target.add(delta); camera.position.add(delta);
+    camera.zoom = c.z0 + (c.z1 - c.z0) * e; camera.updateProjectionMatrix();
+    if (c.t >= 1) camTween = null;
+  }
+  // keep the view over the town
+  const tg = controls.target, clamp = V(THREE.MathUtils.clamp(tg.x, -35, 35), 0, THREE.MathUtils.clamp(tg.z, -32, 24));
+  if (!clamp.equals(tg)) { const d = clamp.sub(tg); tg.add(d); camera.position.add(d); }
+  controls.update();
+
+  for (const a of agents) a.update(dt);
+  parade.update(dt);
+  sparks.update(dt);
+  smoke.update(dt);
+  composer.render();
+  if (first) { first = false; document.body.classList.add('ready'); }
+  requestAnimationFrame(frame);
+}
+frame();
+window.__town = { state, jumpTo, agents, town, camera, controls };
