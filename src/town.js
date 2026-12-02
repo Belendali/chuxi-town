@@ -128,7 +128,13 @@ function textMat(text, vertical, bg, fg) {
 }
 
 // Lanterns and lit windows share materials so night can switch them on all at once.
-export const glow = {};
+export const glow = { list: [] };
+// a paper/glass material that lights up at night; `k` is how bright it gets
+export function glowMat(color, k = 1.6, emissive = color, opts = {}) {
+  const m = new THREE.MeshToonMaterial({ color, gradientMap: gradMap(), emissive, emissiveIntensity: 0, ...opts });
+  glow.list.push({ m, k });
+  return m;
+}
 function makeGlowMats() {
   glow.lantern = new THREE.MeshToonMaterial({ color: 0xe0302a, gradientMap: gradMap(), emissive: 0xff3a14, emissiveIntensity: 0 });
   glow.window = new THREE.MeshToonMaterial({ color: 0x3fae9a, gradientMap: gradMap(), emissive: 0xffa040, emissiveIntensity: 0 });
@@ -660,6 +666,28 @@ function pavingMat() {
   return toon(0xffffff, { unique: true, map: t });
 }
 
+// a small round table with a hot pot, six stools and a lantern on a pole: 围炉 at the door
+export function makeDinnerTable() {
+  const g = new THREE.Group();
+  g.add(mesh(new THREE.CylinderGeometry(1.0, 1.0, 0.1, 18).translate(0, 0.78, 0), toon(0x8a3a24)));
+  g.add(mesh(new THREE.CylinderGeometry(0.14, 0.24, 0.76, 8).translate(0, 0.38, 0), toon(C.wood)));
+  g.add(mesh(new THREE.CylinderGeometry(0.38, 0.32, 0.28, 12).translate(0, 0.96, 0), toon(0x33302c)));
+  g.add(mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.04, 12).translate(0, 1.1, 0), glow.fire, false, false));
+  const dishes = [];
+  for (let i = 0; i < 5; i++) { const a = i / 5 * 6.28 + 0.3; dishes.push(new THREE.CylinderGeometry(0.17, 0.12, 0.06, 8).translate(Math.cos(a) * 0.68, 0.86, Math.sin(a) * 0.68)); }
+  g.add(mesh(mergeGeometries(dishes), toon(0xf7f1e6)));
+  const seats = [];
+  for (let i = 0; i < 6; i++) {
+    const a = i / 6 * Math.PI * 2 + 0.25, p = V(Math.cos(a) * 1.4, 0, Math.sin(a) * 1.4);
+    g.add(mesh(new THREE.CylinderGeometry(0.24, 0.2, 0.42, 8).translate(p.x, 0.21, p.z), toon(C.wood)));
+    seats.push(p);
+  }
+  const pole = mesh(new THREE.CylinderGeometry(0.04, 0.05, 2.6, 5).translate(1.9, 1.3, -0.9), toon(C.wood)); g.add(pole);
+  g.add(box(0.6, 0.05, 0.05, toon(C.wood), 1.65, 2.55, -0.9));
+  const l = makeLantern(0.26); l.position.set(1.4, 2.05, -0.9); g.add(l);
+  return { group: g, seats };
+}
+
 // ---------- the whole town ----------
 export function buildTown(scene) {
   makeGlowMats();
@@ -740,7 +768,7 @@ export function buildTown(scene) {
 
   // --- houses: front row, back row ---
   // Front-left house has a walled courtyard where the reunion dinner happens.
-  const L1 = addHouse(-22, -16.5, { w: 9, d: 6.5, couplet: 1, tone: 'brown', gable: 'round', bench: 1 }, [[-22, -9], [-22, -4.2]]);
+  const L1 = addHouse(-22, -16.5, { w: 9, d: 6.5, couplet: 1, tone: 'brown', gable: 'round', bench: 1 }, [[-23, -11.5], [-25.3, -11.2], [-25.3, -6.6], [-22, -5.3], [-22, -4.4]]);
   addHouse(-33.5, -13.6, { w: 7.4, d: 6.6, wallH: 3.2, roofH: 2.1, curl: 0.7, couplet: 2, accent: 0xf3c0a0, gablePink: true, tone: 'slate', rot: 0.14, wing: -1, jars: -1 }, [[-33, -4]]);
   const R1 = addHouse(21, -14.2, { w: 9.6, d: 7, couplet: 2, gablePink: true, round: true, rot: -0.05, wing: 1, gable: 'wave' }, []);
   addHouse(32.6, -15.8, { w: 8, d: 7.4, wallH: 5.2, roofH: 2.6, couplet: 1, accent: 0xb9e6d8, upper: true, plaster: 0xf3e9da, tone: 'moss', rot: -0.16 }, [[32, -5]]);
@@ -786,6 +814,13 @@ export function buildTown(scene) {
     const to = h.route.length ? h.route[0] : V(h.door.x, 0, -4.6);
     path(scene, h.door, V(to.x, 0, to.z), 1.4, 0.045);
   }
+
+  // reunion dinners at the other homes: at the door, or across the back lane
+  town.dinners = [];
+  [[1, -36.4, -7.6], [2, 23.9, -7.8], [3, 35.2, -8.4], [4, -16.2, -21.1], [5, 4.2, -21.4], [6, 19.6, -21], [7, -29.8, -20.9], [8, 31.4, -21.4]].forEach(([hi, x, z]) => {
+    const t = makeDinnerTable(); t.group.position.set(x, 0, z); t.group.rotation.y = rnd(0, 6.28); t.group.visible = false; scene.add(t.group); t.group.updateMatrixWorld(true);
+    town.dinners.push({ group: t.group, home: town.houses[hi], center: V(x, 0, z), seats: t.seats.map((p) => t.group.localToWorld(p.clone())) });
+  });
 
   // bathing tub in front of R1
   const tub = new THREE.Group();

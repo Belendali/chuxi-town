@@ -14,72 +14,141 @@ const PANTS = [0x2e2a33, 0x3b3550, 0x4a3a30, 0x2a3a4a];
 const G = {};
 function geos() {
   if (G.leg) return G;
-  G.leg = new THREE.BoxGeometry(0.17, 0.72, 0.2).translate(0, -0.36, 0);
-  G.body = new THREE.CylinderGeometry(0.27, 0.4, 0.95, 8);
-  G.arm = new THREE.BoxGeometry(0.13, 0.62, 0.15).translate(0, -0.3, 0);
-  G.head = new THREE.SphereGeometry(0.27, 10, 8);
-  G.hair = new THREE.SphereGeometry(0.29, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55);
-  G.bun = new THREE.SphereGeometry(0.13, 6, 5);
-  G.hand = new THREE.SphereGeometry(0.085, 6, 5).translate(0, -0.64, 0);
-  G.shoe = new THREE.BoxGeometry(0.19, 0.11, 0.3).translate(0, -0.7, 0.05);
-  G.belt = new THREE.CylinderGeometry(0.375, 0.385, 0.09, 8);
-  G.collar = new THREE.TorusGeometry(0.2, 0.05, 4, 10).rotateX(Math.PI / 2);
-  G.placket = new THREE.BoxGeometry(0.07, 0.86, 0.05);
-  G.knots = mergeGeometries([0.15, 0, -0.15].map((y) => new THREE.SphereGeometry(0.035, 5, 4).translate(0.05, y, 0.03)));
-  G.eyes = mergeGeometries([-1, 1].map((sx) => new THREE.SphereGeometry(0.034, 6, 5).translate(sx * 0.095, 0.03, 0.252)));
-  G.cheeks = mergeGeometries([-1, 1].map((sx) => new THREE.SphereGeometry(0.05, 6, 5).scale(1, 0.6, 0.4).translate(sx * 0.15, -0.06, 0.215)));
-  G.capTop = new THREE.SphereGeometry(0.3, 10, 5, 0, Math.PI * 2, 0, Math.PI * 0.5);
-  G.capKnob = new THREE.SphereGeometry(0.06, 6, 5);
-  G.brim = new THREE.CylinderGeometry(0.55, 0.62, 0.05, 14);
-  G.crown = new THREE.ConeGeometry(0.34, 0.26, 14);
-  G.braid = new THREE.CylinderGeometry(0.06, 0.04, 0.6, 5);
-  G.band = new THREE.TorusGeometry(0.27, 0.04, 4, 12).rotateX(Math.PI / 2);
+  G.leg = new THREE.CylinderGeometry(0.095, 0.08, 0.7, 7).translate(0, -0.35, 0);
+  G.shoe = new THREE.SphereGeometry(0.11, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.95, 0.7, 1.5).translate(0, -0.72, 0.04);
+  G.body = new THREE.CylinderGeometry(0.26, 0.36, 0.82, 12).translate(0, 0.04, 0);
+  G.hem = new THREE.CylinderGeometry(0.36, 0.42, 0.16, 12).translate(0, -0.42, 0);
+  G.gown = new THREE.CylinderGeometry(0.36, 0.44, 0.75, 12).translate(0, -0.78, 0);
+  G.skirt = new THREE.CylinderGeometry(0.33, 0.5, 0.82, 14).translate(0, -0.78, 0);
+  G.pleats = mergeGeometries(Array.from({ length: 7 }, (_, i) => { const a = (i / 7) * Math.PI * 2; return new THREE.BoxGeometry(0.035, 0.8, 0.02).rotateY(-a).translate(Math.sin(a) * 0.43, -0.78, Math.cos(a) * 0.43); }));
+  G.arm = new THREE.CylinderGeometry(0.075, 0.1, 0.58, 7).translate(0, -0.29, 0);
+  G.cuff = new THREE.CylinderGeometry(0.105, 0.105, 0.07, 8).translate(0, -0.55, 0);
+  G.hand = new THREE.SphereGeometry(0.075, 8, 6).translate(0, -0.64, 0);
+  G.neck = new THREE.CylinderGeometry(0.085, 0.095, 0.14, 8);
+  G.head = new THREE.SphereGeometry(0.3, 18, 14);
+  G.ears = mergeGeometries([-1, 1].map((sx) => new THREE.SphereGeometry(0.06, 6, 5).scale(0.5, 1, 0.8).translate(sx * 0.29, -0.01, 0)));
+  G.hair = new THREE.SphereGeometry(0.318, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.56);
+  G.bangs = new THREE.SphereGeometry(0.322, 14, 4, Math.PI / 2 - 1.0, 2.0, Math.PI * 0.2, Math.PI * 0.17);
+  G.bun = new THREE.SphereGeometry(0.14, 8, 6);
+  G.belt = new THREE.CylinderGeometry(0.345, 0.355, 0.08, 12);
+  G.collar = new THREE.CylinderGeometry(0.13, 0.15, 0.1, 10, 1, true);
+  G.placket = new THREE.BoxGeometry(0.06, 0.76, 0.04);
+  G.knots = mergeGeometries([0.22, 0.04, -0.14].map((y) => new THREE.BoxGeometry(0.11, 0.028, 0.03).translate(0.04, y, 0.025)));
+  G.eyes = mergeGeometries([-1, 1].map((sx) => new THREE.SphereGeometry(0.036, 8, 6).scale(1, 1.25, 0.6).translate(sx * 0.1, 0.02, 0.28)));
+  G.brows = mergeGeometries([-1, 1].map((sx) => new THREE.BoxGeometry(0.08, 0.018, 0.02).rotateZ(sx * -0.12).translate(sx * 0.1, 0.1, 0.285)));
+  G.mouth = new THREE.TorusGeometry(0.035, 0.009, 4, 8, Math.PI).rotateZ(Math.PI).translate(0, -0.08, 0.288);
+  G.cheeks = mergeGeometries([-1, 1].map((sx) => new THREE.SphereGeometry(0.055, 8, 6).scale(1, 0.6, 0.35).translate(sx * 0.17, -0.05, 0.245)));
+  G.capTop = new THREE.SphereGeometry(0.325, 14, 6, 0, Math.PI * 2, 0, Math.PI * 0.5);
+  G.capKnob = new THREE.SphereGeometry(0.06, 8, 6);
+  G.brim = new THREE.CylinderGeometry(0.58, 0.66, 0.05, 18);
+  G.crown = new THREE.ConeGeometry(0.36, 0.28, 18);
+  G.braid = mergeGeometries([0, 1, 2, 3].map((i) => new THREE.SphereGeometry(0.065 - i * 0.006, 6, 5).scale(1, 1.4, 1).translate(0, -i * 0.15, 0)));
+  G.band = new THREE.TorusGeometry(0.3, 0.035, 5, 16).rotateX(Math.PI / 2);
+  G.tigerEars = mergeGeometries([-1, 1].map((sx) => new THREE.SphereGeometry(0.085, 6, 5).scale(1, 1, 0.5).translate(sx * 0.2, 0.25, 0)));
+  G.tigerStripes = mergeGeometries([-0.12, 0, 0.12].map((x) => new THREE.BoxGeometry(0.03, 0.12, 0.03).translate(x, 0.24, 0.17)));
   return G;
 }
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const SKIRTS = [0x2b3a66, 0x8a2a3a, 0x3a5a4a, 0xb3862e, 0x5a3a6a];
 
-// Styles: short hair, a bun, a long braid, an old man's melon cap, a straw hat, a headband, kids with twin buns.
+// Outfits: short jacket and trousers, a long gown (older men), or a jacket over a pleated skirt.
+// Hair: short, bun with bangs, long braid, headband, an old man's melon cap, a straw hat; small kids wear tiger hats.
 export function makeFigure(o = {}) {
   geos();
   const g = new THREE.Group(), inner = new THREE.Group();
   g.add(inner);
-  const kid = !!o.kid, elder = !kid && Math.random() < 0.2;
-  const style = o.style ?? (kid ? pick(['twin', 'twin', 'short', 'band']) : pick(elder ? ['melon', 'melon', 'bun', 'short'] : ['short', 'short', 'bun', 'braid', 'band', 'hat']));
+  const kid = !!o.kid, elder = o.elder ?? (!kid && Math.random() < 0.2);
+  const style = o.style ?? (kid ? pick(['twin', 'twin', 'tiger', 'short', 'band']) : pick(elder ? ['melon', 'melon', 'bun', 'short'] : ['short', 'short', 'bun', 'braid', 'band', 'hat']));
+  const outfit = o.outfit ?? (kid ? 'pants' : style === 'melon' ? 'gown' : (style === 'bun' || style === 'braid') && Math.random() < 0.6 ? 'skirt' : 'pants');
   const legMat = toon(o.pants ?? pick(PANTS)), shoeMat = toon(pick([0x1d1a1e, 0x2b2622, 0x7a2a2a]));
-  const legs = [-0.13, 0.13].map((x) => {
+  const legs = [-0.12, 0.12].map((x) => {
     const l = new THREE.Group(); l.position.set(x, 0.74, 0); l.add(mesh(G.leg, legMat), mesh(G.shoe, shoeMat, false, false)); inner.add(l); return l;
   });
   const bodyMat = toon(o.shirt ?? pick(OLD_CLOTHES), { unique: true });
   const trimMat = toon(pick(TRIM));
-  const body = mesh(G.body, bodyMat); body.position.y = 1.2; inner.add(body);
-  // jacket details: belt, standing collar and a placket with knot buttons
-  const belt = mesh(G.belt, trimMat, false, false); belt.position.y = 0.98; inner.add(belt);
-  const collar = mesh(G.collar, trimMat, false, false); collar.position.y = 1.66; inner.add(collar);
-  const pl = new THREE.Group(); pl.position.set(0, 1.22, 0.335); pl.rotation.x = -0.136; inner.add(pl);
+  const torso = new THREE.Group(); torso.position.y = 1.22; inner.add(torso);
+  torso.add(mesh(G.body, bodyMat));
+  if (outfit === 'gown') torso.add(mesh(G.gown, bodyMat));
+  else if (outfit === 'skirt') { const sk = toon(pick(SKIRTS)); torso.add(mesh(G.skirt, sk), mesh(G.pleats, toon(0xf2c14a), false, false)); }
+  else torso.add(mesh(G.hem, bodyMat));
+  // jacket details: belt, standing collar and a placket with frog buttons
+  const belt = mesh(G.belt, trimMat, false, false); belt.position.y = -0.2; torso.add(belt);
+  const collar = mesh(G.collar, trimMat, false, false); collar.position.y = 0.47; torso.add(collar);
+  const pl = new THREE.Group(); pl.position.set(0.02, 0.05, 0.31); pl.rotation.x = -0.12; torso.add(pl);
   pl.add(mesh(G.placket, trimMat, false, false), mesh(G.knots, toon(0xf2c14a), false, false));
   const skinMat = toon(o.skin ?? pick(SKIN));
-  const arms = [-0.36, 0.36].map((x) => {
-    const a = new THREE.Group(); a.position.set(x, 1.6, 0); a.rotation.z = x < 0 ? -0.12 : 0.12; a.add(mesh(G.arm, bodyMat), mesh(G.hand, skinMat, false, false)); inner.add(a); return a;
+  const arms = [-0.34, 0.34].map((x) => {
+    const a = new THREE.Group(); a.position.set(x, 1.6, 0); a.rotation.z = x < 0 ? -0.1 : 0.1;
+    a.add(mesh(G.arm, bodyMat), mesh(G.cuff, trimMat, false, false), mesh(G.hand, skinMat, false, false)); inner.add(a); return a;
   });
-  const head = mesh(G.head, skinMat); head.position.y = 1.92; inner.add(head);
-  head.add(mesh(G.eyes, toon(0x1d1820), false, false));
-  if (kid || Math.random() < 0.45) head.add(mesh(G.cheeks, toon(0xf28a8a), false, false));
+  const neck = mesh(G.neck, skinMat, false, false); neck.position.y = 1.72; inner.add(neck);
+  const head = new THREE.Group(); head.position.y = 1.98; inner.add(head);
+  head.add(mesh(G.head, skinMat), mesh(G.ears, skinMat, false, false));
+  const ink = toon(0x1d1820);
+  head.add(mesh(G.eyes, ink, false, false), mesh(G.mouth, toon(0x9a3a3a), false, false));
+  if (!kid) head.add(mesh(G.brows, toon(elder ? 0xc9c2ba : 0x2a2220), false, false));
+  if (kid || Math.random() < 0.5) head.add(mesh(G.cheeks, toon(0xf28a8a), false, false));
   const hairMat = toon(o.hair ?? (elder ? 0xc9c2ba : pick(HAIR)));
-  const add = (geo, mat, x, y, z, rx = 0) => { const m = mesh(geo, mat, false, false); m.position.set(x, y, z); m.rotation.x = rx; inner.add(m); return m; };
-  if (style !== 'melon' && style !== 'hat') add(G.hair, hairMat, 0, 1.95, -0.03, -0.35);
-  if (style === 'bun') add(G.bun, hairMat, 0, 2.08, -0.22);
-  if (style === 'twin') { add(G.bun, hairMat, -0.2, 2.12, -0.05); add(G.bun, hairMat, 0.2, 2.12, -0.05); add(G.capKnob, toon(0xe0353b), -0.2, 2.24, -0.05).scale.setScalar(0.9); add(G.capKnob, toon(0xe0353b), 0.2, 2.24, -0.05).scale.setScalar(0.9); }
-  if (style === 'braid') add(G.braid, hairMat, 0, 1.68, -0.27, 0.15);
-  if (style === 'band') add(G.band, toon(0xe0353b), 0, 2.0, -0.02, -0.25);
-  if (style === 'melon') { add(G.capTop, toon(0x22202a), 0, 1.97, 0); add(G.capKnob, toon(0xd23a32), 0, 2.27, 0); }
-  if (style === 'hat') { add(G.hair, hairMat, 0, 1.95, -0.03, -0.35); add(G.brim, toon(0xe2c27a), 0, 2.12, 0); add(G.crown, toon(0xd8b468), 0, 2.27, 0); }
+  const add = (geo, mat, x, y, z, rx = 0) => { const m = mesh(geo, mat, false, false); m.position.set(x, y, z); m.rotation.x = rx; head.add(m); return m; };
+  if (style !== 'melon' && style !== 'tiger') add(G.hair, hairMat, 0, 0.03, -0.035, -0.4);
+  if (style === 'bun' || style === 'twin' || style === 'braid') add(G.bangs, hairMat, 0, 0, 0);
+  if (style === 'bun') { add(G.bun, hairMat, 0, 0.14, -0.27); add(G.capKnob, toon(0xd23a32), 0.08, 0.24, -0.25).scale.set(0.6, 2.2, 0.6); }
+  if (style === 'twin') { for (const sx of [-1, 1]) { add(G.bun, hairMat, sx * 0.22, 0.2, -0.04); add(G.band, toon(0xe0353b), sx * 0.22, 0.2, -0.04).scale.setScalar(0.42); } }
+  if (style === 'braid') add(G.braid, hairMat, 0, -0.2, -0.3, 0.15);
+  if (style === 'band') add(G.band, toon(0xe0353b), 0, 0.07, -0.02, -0.25);
+  if (style === 'melon') { add(G.capTop, toon(0x22202a), 0, 0.04, 0); add(G.capKnob, toon(0xd23a32), 0, 0.37, 0); add(G.band, toon(0x4a3a2a), 0, 0.05, 0).scale.setScalar(1.08); }
+  if (style === 'hat') { add(G.brim, toon(0xe2c27a), 0, 0.2, 0); add(G.crown, toon(0xd8b468), 0, 0.36, 0); add(G.band, toon(0xc9302c), 0, 0.24, 0).scale.setScalar(0.9); }
+  if (style === 'tiger') {
+    add(G.capTop, toon(0xf28a1e), 0, 0.03, 0); add(G.tigerEars, toon(0xf28a1e), 0, 0, 0); add(G.tigerStripes, toon(0x2b2220), 0, 0, 0);
+    add(G.band, toon(0xfff3e0), 0, 0.03, 0).scale.setScalar(1.08);
+  }
   const hand = new THREE.Group(); hand.position.set(0, 1.2, 0.45); inner.add(hand);
   const sc = kid ? 0.66 : (elder ? 0.94 : 0.96 + Math.random() * 0.1);
   inner.scale.set(sc * (kid ? 1 : 0.95 + Math.random() * 0.12), sc, sc);
-  return { g, inner, legs, arms, bodyMat, hand, head };
+  return { g, inner, legs, arms, bodyMat, hand, head, torso };
 }
 
 const randIn = (a) => V(a.x[0] + Math.random() * (a.x[1] - a.x[0]), 0, a.z[0] + Math.random() * (a.z[1] - a.z[0]));
+// an area may be several rectangles; each walker keeps to one of them
+const pickRect = (area) => (area.rects ? area.rects[Math.floor(Math.random() * area.rects.length)] : area);
+
+// ---------- walkways ----------
+// A small graph of points along the lanes, plaza and street. Walkers travel node to node,
+// so they go around houses, stalls and tables instead of through them.
+let NAV = null;
+export function setNav(points, links) {
+  const nodes = {};
+  for (const [k, x, z] of points) nodes[k] = { k, p: V(x, 0, z), n: [] };
+  for (const [a, b] of links) { nodes[a].n.push(nodes[b]); nodes[b].n.push(nodes[a]); }
+  NAV = Object.values(nodes);
+}
+const segDist = (p, a, b) => {
+  const abx = b.x - a.x, abz = b.z - a.z, L = abx * abx + abz * abz || 1;
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * abx + (p.z - a.z) * abz) / L));
+  return Math.hypot(p.x - (a.x + abx * t), p.z - (a.z + abz * t));
+};
+export function navPath(a, b) {
+  if (!NAV || Math.hypot(a.x - b.x, a.z - b.z) < 2.5) return [];
+  const near = (p) => { let best = null, bd = 1e9; for (const n of NAV) { const d = Math.hypot(n.p.x - p.x, n.p.z - p.z); if (d < bd) { bd = d; best = n; } } return best; };
+  const s = near(a), t = near(b);
+  const dist = new Map([[s, 0]]), prev = new Map(), open = [s];
+  while (open.length) {
+    open.sort((x, y) => dist.get(x) - dist.get(y));
+    const u = open.shift();
+    if (u === t) break;
+    for (const v of u.n) {
+      const d = dist.get(u) + u.p.distanceTo(v.p);
+      if (d < (dist.get(v) ?? 1e9)) { dist.set(v, d); prev.set(v, u); if (!open.includes(v)) open.push(v); }
+    }
+  }
+  const out = [];
+  for (let u = t; u; u = prev.get(u)) out.unshift(u.p);
+  if (out[0] !== s.p) return [];
+  // don't walk back to a node we are already past, at either end
+  if (out.length > 1 && segDist(a, out[0], out[1]) < 1.2) out.shift();
+  if (out.length > 1 && segDist(b, out[out.length - 2], out[out.length - 1]) < 1.2) out.pop();
+  return out.map((p) => p.clone());
+}
 
 export class Agent {
   constructor(home, kid = false) {
@@ -114,6 +183,12 @@ export class Agent {
       this.path = this.home.route.map((p) => p.clone());
     }
   }
+  // the walk from where this path currently ends to p, along the walkways
+  via(p) { const from = this.path.length ? this.path[this.path.length - 1] : this.pos; return navPath(from, p); }
+  homePath() {
+    const back = [...this.home.route.slice().reverse(), this.home.door].map((p) => p.clone());
+    return [...navPath(this.pos, back[0]), ...back];
+  }
   reset() { this.sit(false); this.anim = null; this.onArrive = null; this.path = []; this.chase = null; this.chaseT = 0; }
 
   goTo(p, look, instant, onArrive) {
@@ -125,21 +200,31 @@ export class Agent {
       return this;
     }
     this.leaveHome();
-    this.path.push(p.clone()); this.mode = 'go'; this.onArrive = onArrive || null;
+    this.path.push(...this.via(p), p.clone()); this.mode = 'go'; this.onArrive = onArrive || null;
     return this;
   }
   wander(area, instant) {
-    this.reset(); this.area = area;
-    if (instant) { this.g.visible = true; this.g.position.copy(randIn(area)); this.mode = 'wander'; this.wait = Math.random() * 2; return this; }
+    this.reset(); this.area = pickRect(area);
+    if (instant) { this.g.visible = true; this.g.position.copy(randIn(this.area)); this.mode = 'wander'; this.wait = Math.random() * 2; return this; }
     this.leaveHome();
-    this.path.push(randIn(area)); this.mode = 'wander';
+    const q = randIn(this.area);
+    this.path.push(...this.via(q), q); this.mode = 'wander';
+    return this;
+  }
+  // stroll from stall to stall, stopping to look at the goods
+  shop(stalls, instant) {
+    const s = stalls[Math.floor(Math.random() * stalls.length)];
+    const side = V(s.stand.x - s.front.x, 0, s.stand.z - s.front.z).normalize();
+    const p = s.front.clone().add(V(-side.z, 0, side.x).multiplyScalar((Math.random() - 0.5) * 2.6)).addScaledVector(side, 0.6 + Math.random() * 0.5);
+    this.goTo(p, s.stand, instant, (x) => { x.anim = 'browse'; x.mode = 'browse'; x.wait = 3 + Math.random() * 5; x.stalls = stalls; });
+    this.stalls = stalls;
     return this;
   }
   goHome(instant) {
     this.reset(); this.setItem(null);
     if (!this.g.visible) { this.mode = 'hidden'; return this; }
     if (instant) { this.hide(); return this; }
-    this.path = [...this.home.route.slice().reverse(), this.home.door].map((p) => p.clone());
+    this.path = this.homePath();
     this.mode = 'home';
     return this;
   }
@@ -186,6 +271,10 @@ export class Agent {
     } else if (this.mode === 'wander') {
       this.wait -= dt;
       if (this.wait <= 0) this.path.push(randIn(this.area));
+    } else if (this.mode === 'browse') {
+      this.faceLook(false, dt);
+      this.wait -= dt;
+      if (this.wait <= 0) this.shop(this.stalls, false);
     } else if (this.look) this.faceLook(false, dt);
 
     // limbs
@@ -203,6 +292,23 @@ export class Agent {
       case 'bow': this.fig.inner.rotation.x = Math.max(0, Math.sin(this.t * 1.6)) * 0.45; al = ar = -0.9; break;
       case 'sweep': al = ar = -0.8 + Math.sin(this.t * 5) * 0.4; this.fig.inner.rotation.y = Math.sin(this.t * 5) * 0.25; break;
       case 'eat': ar = -1.2 + Math.max(0, Math.sin(this.t * 3 + this.home.door.x)) * 0.6; al = -0.4; break;
+      case 'vend': { // call out, offer goods, nod, glance around
+        const ph = (this.t * 0.45 + this.home.door.x * 0.13) % 4;
+        if (ph < 1) { ar = -2.5 + Math.sin(this.t * 7) * 0.3; al = -0.3; }
+        else if (ph < 2) { al = ar = -1.35; this.fig.inner.rotation.x += (0.12 - this.fig.inner.rotation.x) * 0.1; }
+        else if (ph < 3) { al = ar = -0.25; this.fig.inner.rotation.x = Math.max(0, Math.sin(this.t * 5)) * 0.12; }
+        else { ar = -0.6; al = -0.2; this.fig.inner.rotation.y = Math.sin(this.t * 1.3) * 0.45; this.fig.inner.rotation.x *= 0.9; }
+        if (ph < 3) this.fig.inner.rotation.y *= 0.9;
+        break;
+      }
+      case 'browse': { // point at something, lean in, nod
+        const ph = (this.t * 0.5 + this.home.door.z * 0.1) % 3;
+        if (ph < 1.2) { ar = -1.45; al = -0.15; this.fig.inner.rotation.x += (0.1 - this.fig.inner.rotation.x) * 0.1; }
+        else if (ph < 2) { al = ar = -0.35; this.fig.inner.rotation.x = Math.max(0, Math.sin(this.t * 4)) * 0.1; }
+        else { al = -0.9; ar = -0.9; this.fig.inner.rotation.x *= 0.9; }
+        this.fig.inner.rotation.y = 0;
+        break;
+      }
       case 'drum': al = -1.6 + Math.abs(Math.sin(this.t * 8)) * 0.8; ar = -1.6 + Math.abs(Math.cos(this.t * 8)) * 0.8; break;
       default: if (!this.anim) { this.fig.inner.rotation.x *= 0.9; this.fig.inner.rotation.y *= 0.9; }
     }

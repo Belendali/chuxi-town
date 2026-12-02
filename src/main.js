@@ -6,12 +6,13 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { buildTown, glow, makeMandarin, makeLantern, V } from './town.js';
-import { Agent, makeFigure } from './people.js';
+import { Agent, makeFigure, setNav } from './people.js';
 import { Sparks, Smoke, Scraps } from './fx.js';
 import { Parade } from './parade.js';
 import { SHICHEN } from './shichen.js';
 import { makeTerrace, makeLake, makeMountains, makeSky, makeClouds } from './landscape.js';
 import { PaintShader } from './paint.js';
+import { buildFestival } from './lanterns.js';
 
 // ---------- renderer / camera ----------
 const stage = document.getElementById('stage');
@@ -79,6 +80,7 @@ const sky = makeSky(); scene.add(sky.group);
 scene.add(makeTerrace(), makeLake(), makeMountains(HOME.az));
 const clouds = makeClouds(); scene.add(clouds.group);
 const town = buildTown(scene);
+const fest = buildFestival(scene);
 const sparks = new Sparks(scene);
 const smoke = new Smoke(scene);
 const scraps = new Scraps(scene, V(7.5, 0, -1));
@@ -188,12 +190,45 @@ function updateCalls(dt, idx) {
 }
 
 const AREAS = {
-  street: { x: [-32, 32], z: [12.2, 14.6] },
-  plaza: { x: [-9.5, 9.5], z: [-1.5, 7.5] },
-  fronts: { x: [-34, 34], z: [-6.5, -3.8] },
+  street: { x: [-32, 32], z: [12.3, 14.4] },
+  plaza: { x: [-7.8, 9.5], z: [1.0, 7.6] },
+  fronts: { rects: [{ x: [-35, -14], z: [-5.3, -3.9] }, { x: [14, 35], z: [-5.0, -3.9] }] },
   tub: { x: [15.5, 19.5], z: [-5.5, -3.5] },
-  courtyard: town.courtyard.area,
+  // around the dinner table, never through it
+  courtyard: { rects: [{ x: [-25.9, -24.8], z: [-12, -6] }, { x: [-19.2, -18.1], z: [-12, -6] }, { x: [-25.6, -18.4], z: [-6.2, -5.5] }] },
 };
+
+// ---------- walkways ----------
+{
+  const pts = [], links = [];
+  const chain = (keys) => { for (let i = 1; i < keys.length; i++) links.push([keys[i - 1], keys[i]]); };
+  const add = (k, x, z) => { pts.push([k, x, z]); return k; };
+  // street, and the alleys behind both rows of stalls
+  const sx = [-32, -24.5, -17.5, -10.5, -3.5, 3.5, 10.5, 17.5, 24.5, 32];
+  chain(sx.map((x) => add('S' + x, x, 12.9)));
+  chain([-31, -28, -24.5, -21, -17.5, -14].map((x) => add('BW' + x, x, 7.2)));
+  chain([14, 17.5, 21, 24.5, 28, 31].map((x) => add('BE' + x, x, 7.2)));
+  const bb = [-31, -28, -24.5, -21, -17.5, -14, -10.5, -7, -3.5, 0, 3.5, 7, 10.5, 14, 17.5, 21, 24.5, 28, 31];
+  chain(bb.map((x) => add('BB' + x, x, 20.6)));
+  for (const x of [-24.5, -17.5, -10.5, -3.5, 3.5, 10.5, 17.5, 24.5]) links.push(['S' + x, 'BB' + x]);
+  for (const x of [-24.5, -17.5]) links.push(['S' + x, 'BW' + x]);
+  for (const x of [17.5, 24.5]) links.push(['S' + x, 'BE' + x]);
+  links.push(['S-32', 'BW-31'], ['S-32', 'BB-31'], ['S32', 'BE31'], ['S32', 'BB31']);
+  // plaza
+  for (const [k, x, z] of [['P1', -7.6, 7.2], ['P2', 0, 7.2], ['P3', 8, 7.2], ['P4', -7.6, 1.8], ['P5', 0, 1.8], ['P6', 8, 1.8], ['N1', -9.5, -2.2], ['N2', 9.5, -2.2]]) add(k, x, z);
+  chain(['P1', 'P2', 'P3']); chain(['P4', 'P5', 'P6']); links.push(['P1', 'P4'], ['P2', 'P5'], ['P3', 'P6'], ['P4', 'N1'], ['P6', 'N2']);
+  links.push(['P1', 'S-10.5'], ['P2', 'S-3.5'], ['P2', 'S3.5'], ['P3', 'S10.5'], ['P1', 'BW-14'], ['P3', 'BE14']);
+  // lane in front of the houses (split by the hall's porch), the three north–south lanes and the back lane
+  chain([-36, -33, -27, -22, -17, -12.5].map((x) => add('F' + x, x, -4.6)));
+  chain([12.5, 17, 21, 26.7, 32, 36].map((x) => add('F' + x, x, -4.6)));
+  links.push(['N1', 'F-12.5'], ['N2', 'F12.5']);
+  chain([-33, -31, -22, -12.5, -6, 0, 2, 12.5, 18, 26.7, 33].map((x) => add('B' + x, x, -23.8)));
+  for (const x of [-12.5, 12.5, 26.7]) { add('L' + x, x, -14); chain(['F' + x, 'L' + x, 'B' + x]); }
+  // the L1 courtyard, through its gate
+  for (const [k, x, z] of [['G', -22, -5.3], ['CW', -25.3, -6.6], ['CE', -18.7, -6.6], ['CWN', -25.3, -11.2], ['CEN', -18.7, -11.2]]) add(k, x, z);
+  links.push(['F-22', 'G'], ['G', 'CW'], ['G', 'CE'], ['CW', 'CWN'], ['CE', 'CEN']);
+  setNav(pts, links);
+}
 
 // ---------- small helpers handed to the schedule ----------
 const shuffle = (arr) => { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; };
@@ -227,16 +262,19 @@ const api = {
   kids: (n) => api.take(n, (a) => a.kid),
   vendorsTo(n, instant) {
     const vs = api.take(n, (a) => a.vendor);
-    vs.forEach((a, i) => { const s = town.stalls[(i * 2) % town.stalls.length]; a.goTo(s.stand, s.front, instant); });
+    api.staffed = [];
+    vs.forEach((a, i) => { const s = town.stalls[(i * 2) % town.stalls.length]; api.staffed.push(s); a.goTo(s.stand, s.front, instant, (x) => (x.anim = 'vend')); });
     return vs;
   },
+  staffed: [],
+  shop(a, instant) { a.shop(api.staffed.length ? api.staffed : town.stalls, instant); },
   carryTree(a, instant) {
     const treeStalls = town.stalls.filter((x) => x.trees.length);
     const s = treeStalls[Math.floor(Math.random() * treeStalls.length)];
     a.goTo(s.front, s.stand, instant, () => {
       const t = makeMandarin(0.5); t.position.set(0, -0.45, 0.05); a.setItem(t);
       a.mode = 'go'; a.look = null;
-      a.path = [...a.home.route.slice().reverse().map((p) => p.clone()), a.home.door.clone()];
+      a.path = a.homePath();
       a.onArrive = () => { a.setItem(null); setDoorTrees(doorTreeCount + 1); a.hide(); a.wander(AREAS.street, false); };
     });
   },
@@ -265,6 +303,7 @@ function applyShichen(idx, instant) {
   stallTreesLeft(idx <= 3 ? 1 : 0.34);
   town.hall.offering.visible = idx >= 4 && idx <= 5;
   town.tub.group.visible = idx >= 6 && idx <= 7;
+  town.dinners.forEach((d) => (d.group.visible = idx === 8));
   town.drum.visible = idx === 5;
   parade.setActive(idx === 5);
   if (idx < 3 || idx === 0) setDoorTrees(0);
@@ -339,6 +378,7 @@ function light(hour) {
   glow.lantern.emissiveIntensity = 0.15 + night * 2.2;
   glow.window.emissiveIntensity = night * 1.4;
   glow.lamp.emissiveIntensity = night * 1.9;
+  for (const g of glow.list) g.m.emissiveIntensity = g.k * (0.06 + night);
   town.lights.forEach((l) => (l.intensity = night * 9));
   bloom.strength = 0.1 + night * 0.6;
   bloom.threshold = night > 0.4 ? 0.72 : 0.92;
@@ -583,6 +623,7 @@ function frame() {
   for (const a of runners) a.update(dt);
   pw.userData.hub.rotation.z -= dt * 9;
   updateCalls(dt, state.idx);
+  fest.update(dt, state.idx, night);
   parade.update(dt);
   sparks.update(dt);
   smoke.update(dt);
@@ -591,4 +632,4 @@ function frame() {
   requestAnimationFrame(frame);
 }
 frame();
-window.__town = { state, jumpTo, agents, town, camera, controls, intro, focus };
+window.__town = { state, jumpTo, agents, town, camera, controls, intro, focus, fest, runners };

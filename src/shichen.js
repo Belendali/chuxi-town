@@ -33,7 +33,8 @@ export const SHICHEN = [
     spots: [['花街', -10, 13, 1.8], ['桃花摊', 20, 14, 2.4]],
     setup(api, inst) {
       api.vendorsTo(9, inst);
-      api.adults(13).forEach((a) => a.wander(api.AREAS.street, inst));
+      api.adults(9).forEach((a) => api.shop(a, inst));
+      api.adults(4).forEach((a) => a.wander(api.AREAS.street, inst));
       api.adults(2).forEach((a) => a.wander(api.AREAS.fronts, inst));
       api.kids(4).forEach((a) => a.wander(api.AREAS.plaza, inst));
     },
@@ -45,7 +46,8 @@ export const SHICHEN = [
     setup(api, inst) {
       api.vendorsTo(9, inst);
       api.adults(9).forEach((a) => api.carryTree(a, inst));
-      api.adults(13).forEach((a) => a.wander(api.AREAS.street, inst));
+      api.adults(9).forEach((a) => api.shop(a, inst));
+      api.adults(4).forEach((a) => a.wander(api.AREAS.street, inst));
       api.kids(4).forEach((a) => a.wander(api.AREAS.street, inst));
     },
   },
@@ -111,8 +113,8 @@ export const SHICHEN = [
   },
   {
     zhi: '戌', start: 19, range: '19:00–21:00', title: '围炉吃年夜饭', en: 'The reunion dinner',
-    desc: '一家人围着火锅坐下，长辈给孩子派压岁钱。院子里热气腾腾，外头的街安安静静。',
-    spots: [['围炉', -22, -9, 3.0], ['安静的街', 0, 12, 1.5]],
+    desc: '家家户户在小院里、门口摆开圆桌，围着火锅坐下。长辈给孩子派压岁钱，整条巷子热气腾腾。',
+    spots: [['围炉', -22, -9, 3.0], ['门口围炉', 24, -8, 2.6], ['后巷的饭桌', -16, -21, 2.6]],
     setup(api, inst) {
       const cy = api.town.courtyard;
       const fam = api.take(8, (a) => a.home === api.town.L1);
@@ -122,17 +124,27 @@ export const SHICHEN = [
       });
       fam.filter((a) => a.kid).forEach((a) => {
         if (!a.g.visible) { a.g.visible = true; a.g.position.copy(a.home.door); }
-        a.wander(cy.area, inst); api.redEnvelope(a);
+        a.wander(api.AREAS.courtyard, inst); api.redEnvelope(a);
       });
+      // every other family eats at its door too; walk round to the stool, then sit
+      for (const d of api.town.dinners) {
+        api.take(6, (a) => a.home === d.home).forEach((a, i) => {
+          const seat = d.seats[i], out = seat.clone().sub(d.center).multiplyScalar(1.7).add(d.center);
+          const sit = (x) => { x.sit(true, d.center); x.anim = 'eat'; };
+          if (inst) a.goTo(seat, d.center, true, sit);
+          else a.goTo(out, d.center, false, (x) => x.goTo(seat, d.center, false, sit));
+        });
+      }
     },
   },
   {
     zhi: '亥', start: 21, range: '21:00–23:00', title: '夜逛花街', en: 'A night stroll on the flower street',
-    desc: '吃饱了出门走走。夜里的花街挂满灯笼，孩子们提着小灯笼跑来跑去，摊主吆喝最后一批年花。',
-    spots: [['夜花街', 0, 13, 1.7], ['提灯的孩子', 0, 3, 2.0]],
+    desc: '吃饱了出门走走。花街挂满彩灯，一条大鲤鱼灯被人举着游街，湖面漂起莲花灯，孩子们提着小灯笼跑来跑去。',
+    spots: [['鱼灯', 0, 13.6, 2.0], ['夜花街', 0, 13, 1.5], ['提灯的孩子', 0, 3, 2.0]],
     setup(api, inst) {
       api.vendorsTo(5, inst);
-      api.adults(14).forEach((a) => a.wander(api.AREAS.street, inst));
+      api.adults(8).forEach((a) => api.shop(a, inst));
+      api.adults(6).forEach((a) => a.wander(api.AREAS.street, inst));
       api.kids(6).forEach((a) => { a.wander(api.AREAS.plaza, inst); api.lantern(a); });
     },
   },

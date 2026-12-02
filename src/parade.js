@@ -51,7 +51,7 @@ function makeDragon(n = 11) {
       if (i === n - 1) { const t = mesh(new THREE.ConeGeometry(0.4, 1.2, 6), red); t.rotation.x = -Math.PI / 2; t.position.z = -0.8; s.add(t); }
     }
     const pole = mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.9, 4), toon(C.wood)); pole.position.y = -1.3; s.add(pole);
-    const fig = makeFigure({ shirt: 0xf2b93a, pants: 0xd9302c, kid: false, bun: false });
+    const fig = makeFigure({ shirt: 0xf2b93a, pants: 0xd9302c, kid: false, style: 'band', outfit: 'pants', elder: false });
     segs.push({ s, fig });
   }
   return segs;
@@ -68,7 +68,7 @@ export class Parade {
     for (const { s, fig } of this.dragon) { this.group.add(s); this.group.add(fig.g); fig.arms.forEach((a) => (a.rotation.x = -2.8)); }
     // two drummers by the drum
     this.drummers = [0, 1].map((i) => {
-      const f = makeFigure({ shirt: 0xd9302c, pants: 0x2e2a33 }); f.g.position.set(-8.5 + (i ? 1.4 : -1.4), 0, 4.5 + (i ? 0.6 : -0.6)); f.g.rotation.y = i ? -2.2 : 1.0; this.group.add(f.g); return f;
+      const f = makeFigure({ shirt: 0xd9302c, pants: 0x2e2a33, style: 'band', outfit: 'pants', elder: false }); f.g.position.set(-8.5 + (i ? 1.4 : -1.4), 0, 4.5 + (i ? 0.6 : -0.6)); f.g.rotation.y = i ? -2.2 : 1.0; this.group.add(f.g); return f;
     });
     this.s = 0; this.t = 0; this.active = false; this.group.visible = false;
   }
