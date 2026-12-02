@@ -8,6 +8,15 @@ export const DISC = { x: 0, z: -6, r: 52 };
 
 const smooth = (a, b, x) => { const t = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
+// The shore is not a perfect circle: its radius wobbles with the angle (a = atan2(z, x) around the disc centre).
+export function rimR(a) {
+  return DISC.r * (1.03 + 0.045 * Math.sin(3 * a + 1.1) + 0.03 * Math.sin(5 * a + 0.4) + 0.018 * Math.sin(11 * a + 2.3) + 0.01 * Math.sin(19 * a + 0.7));
+}
+const RIM_DROP = 1.3; // the grass bank slopes down this much toward the water
+const topY = (rr) => { const s = smooth(0.9, 1, rr); return -RIM_DROP * s * s; };
+let _ls = 3;
+const lr = () => ((_ls = (_ls * 16807) % 2147483647) / 2147483647);
+
 // ---------- round terrace ----------
 export function makeTerrace() {
   const g = new THREE.Group();
@@ -33,6 +42,19 @@ export function makeTerrace() {
     c.offsetHSL(0, 0.05 * rr, -0.06 * smooth(0.82, 1, rr));
     col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
   }
+  // grass bank and a sandy lip toward the edge, then bend the edge into the wobbly shore and let it slope down
+  const grass = new THREE.Color(0x9fcf7e), sand = new THREE.Color(0xecd5b0);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i), r = Math.hypot(x, z), rr = r / DISC.r, a = Math.atan2(z, x);
+    c.setRGB(col[i * 3], col[i * 3 + 1], col[i * 3 + 2]);
+    c.lerp(grass, smooth(0.86, 0.95, rr) * (0.5 + 0.2 * Math.sin(a * 7)));
+    c.lerp(sand, smooth(0.975, 1, rr) * 0.8);
+    col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+    const k = smooth(0.7, 1, rr), sc = 1 + (rimR(a) / DISC.r - 1) * k;
+    const bump = 0.22 * Math.sin(x * 0.5) * Math.sin(z * 0.6) * smooth(0.85, 0.93, rr) * (1 - smooth(0.97, 1, rr));
+    p.setXYZ(i, x * sc, topY(rr) + bump, z * sc);
+  }
+  ring.computeVertexNormals();
   ring.setAttribute('color', new THREE.BufferAttribute(col, 3));
   const wc = document.createElement('canvas'); wc.width = wc.height = 1024;
   const wg = wc.getContext('2d'); wg.fillStyle = '#ffffff'; wg.fillRect(0, 0, 1024, 1024);
@@ -48,14 +70,112 @@ export function makeTerrace() {
   const top = mesh(ring, toon(0xffffff, { unique: true, vertexColors: true, map: wtex }), false, true);
   top.position.set(DISC.x, -0.01, DISC.z);
   g.add(top);
-  // cross-section: layered earth like a diorama
-  const t = document.createElement('canvas'); t.width = 8; t.height = 128;
-  const x = t.getContext('2d');
-  [['#f6d7c3', 0, 18], ['#ef9fb6', 18, 40], ['#e46f8d', 40, 64], ['#f2a873', 64, 90], ['#c9617a', 90, 128]].forEach(([cc, a, b]) => { x.fillStyle = cc; x.fillRect(0, a, 8, b - a); });
-  const tex = new THREE.CanvasTexture(t); tex.colorSpace = THREE.SRGBColorSpace;
-  const side = mesh(new THREE.CylinderGeometry(DISC.r, DISC.r * 0.97, 3.2, 160, 1, true), toon(0xffffff, { unique: true, map: tex }), false, true);
-  side.position.set(DISC.x, -1.6, DISC.z);
-  g.add(side);
+  g.add(makeShore());
+  return g;
+}
+
+// ---------- shore ----------
+// An earthy bank under the wobbly edge, a foam line where it meets the lake, and rocks, grass, shrubs and reeds.
+function makeShore() {
+  const g = new THREE.Group();
+  const N = 260, ROWS = 6, OUT = 2.4, DROP = 1.7, y0 = -RIM_DROP - 0.01;
+  const pos = [], col = [], idx = [], c = new THREE.Color();
+  const layers = [[0, 0xe9cfa6], [0.22, 0xdca184], [0.5, 0xc97f7e], [0.8, 0x9a6680], [1, 0x7c5a7c]].map(([t, h]) => [t, new THREE.Color(h)]);
+  for (let i = 0; i <= N; i++) {
+    const a = (i / N) * Math.PI * 2, R0 = rimR(a);
+    for (let j = 0; j <= ROWS; j++) {
+      const t = j / ROWS;
+      const wob = j === 0 ? 0 : (Math.sin(a * 23 + j * 1.7) * 0.35 + Math.sin(a * 41 + j) * 0.2) * t;
+      const r = R0 + OUT * Math.pow(t, 0.8) + wob;
+      pos.push(DISC.x + Math.cos(a) * r, y0 - DROP * t, DISC.z + Math.sin(a) * r);
+      let k = 0; while (k < layers.length - 2 && t > layers[k + 1][0]) k++;
+      c.copy(layers[k][1]).lerp(layers[k + 1][1], (t - layers[k][0]) / (layers[k + 1][0] - layers[k][0]));
+      c.offsetHSL(0, 0, Math.sin(a * 17 + t * 9) * 0.03);
+      col.push(c.r, c.g, c.b);
+    }
+  }
+  for (let i = 0; i < N; i++) for (let j = 0; j < ROWS; j++) {
+    const A = i * (ROWS + 1) + j, B = A + ROWS + 1;
+    idx.push(A, A + 1, B, B, A + 1, B + 1);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setIndex(idx); geo.computeVertexNormals();
+  g.add(mesh(geo, toon(0xffffff, { unique: true, vertexColors: true, side: THREE.DoubleSide }), false, true));
+
+  // foam where the bank meets the water
+  const fp = [], fi = [];
+  for (let i = 0; i <= N; i++) {
+    const a = (i / N) * Math.PI * 2, R = rimR(a) + OUT * 0.72;
+    const w = 0.5 + 0.45 * Math.max(0, Math.sin(a * 13 + 0.5));
+    fp.push(DISC.x + Math.cos(a) * R, -2.54, DISC.z + Math.sin(a) * R, DISC.x + Math.cos(a) * (R + w), -2.54, DISC.z + Math.sin(a) * (R + w));
+    if (i < N) fi.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3);
+  }
+  const fg = new THREE.BufferGeometry();
+  fg.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3)); fg.setIndex(fi);
+  g.add(new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false })));
+
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sv = new THREE.Vector3(), pv = new THREE.Vector3();
+  const place = (im, i, x, y, z, sx, sy, sz, ry, rx = 0, rz = 0) => {
+    q.setFromEuler(e.set(rx, ry, rz)); m4.compose(pv.set(x, y, z), q, sv.set(sx, sy, sz)); im.setMatrixAt(i, m4);
+  };
+  const onTop = (a, rr) => { const R = rimR(a) * rr; return [DISC.x + Math.cos(a) * R, topY(rr), DISC.z + Math.sin(a) * R]; };
+
+  // rocks along the bank and a few on the grass
+  const rockGeo = new THREE.IcosahedronGeometry(1, 0);
+  const rocks = new THREE.InstancedMesh(rockGeo, toon(0xffffff, { unique: true, flatShading: true }), 70);
+  const rockCols = [0xcbb9c4, 0xb5a8cc, 0xdcc3b2, 0xa99ab8].map((h) => new THREE.Color(h));
+  for (let i = 0; i < 70; i++) {
+    const a = lr() * Math.PI * 2, R0 = rimR(a);
+    let x, y, z;
+    if (i < 56) { const t = 0.15 + lr() * 0.8, r = R0 + OUT * t; x = DISC.x + Math.cos(a) * r; z = DISC.z + Math.sin(a) * r; y = y0 - DROP * t + 0.15; }
+    else [x, y, z] = onTop(a, 0.9 + lr() * 0.07);
+    const s = 0.45 + lr() * (i % 9 === 0 ? 1.4 : 0.8);
+    place(rocks, i, x, y, z, s * (1 + lr() * 0.5), s * (0.5 + lr() * 0.3), s, lr() * 6, lr() * 0.4, lr() * 0.4);
+    rocks.setColorAt(i, rockCols[i % rockCols.length]);
+  }
+  rocks.castShadow = true; rocks.receiveShadow = true;
+  g.add(rocks);
+
+  // grass tufts: three blades each
+  const blade = new THREE.ConeGeometry(0.12, 1, 4).translate(0, 0.5, 0);
+  const TUFTS = 190, grassM = new THREE.InstancedMesh(blade, toon(0xffffff, { unique: true, flatShading: true }), TUFTS * 3);
+  const gCols = [0x7fbf6a, 0x9fd27a, 0x5ea56c, 0xb7d98a].map((h) => new THREE.Color(h));
+  for (let i = 0; i < TUFTS; i++) {
+    const a = lr() * Math.PI * 2, [x, y, z] = onTop(a, 0.86 + lr() * 0.13), h = 0.5 + lr() * 0.7, col = gCols[i % gCols.length];
+    for (let k = 0; k < 3; k++) {
+      place(grassM, i * 3 + k, x + (k - 1) * 0.15, y - 0.05, z + (k % 2) * 0.12, 1, h * (0.7 + k * 0.2), 1, lr() * 6, (k - 1) * 0.35, (lr() - 0.5) * 0.4);
+      grassM.setColorAt(i * 3 + k, col);
+    }
+  }
+  g.add(grassM);
+
+  // round shrubs, some in blossom
+  const shrubGeo = new THREE.IcosahedronGeometry(1, 1);
+  const SHR = 46, shrubs = new THREE.InstancedMesh(shrubGeo, toon(0xffffff, { unique: true, flatShading: true }), SHR);
+  const sCols = [0x5fa36e, 0x77b86e, 0x4c8f6a, 0xf3a3bd, 0xf7c0cf].map((h) => new THREE.Color(h));
+  for (let i = 0; i < SHR; i++) {
+    const a = lr() * Math.PI * 2, [x, y, z] = onTop(a, 0.9 + lr() * 0.07), s = 0.7 + lr() * 0.9;
+    place(shrubs, i, x, y + s * 0.35, z, s * 1.2, s * 0.8, s, lr() * 6);
+    shrubs.setColorAt(i, sCols[i % 7 < 5 ? i % 3 : 3 + (i % 2)]);
+  }
+  shrubs.castShadow = true;
+  g.add(shrubs);
+
+  // reeds standing in the shallows
+  const reed = new THREE.ConeGeometry(0.06, 1, 3).translate(0, 0.5, 0);
+  const RC = 34, reeds = new THREE.InstancedMesh(reed, toon(0xffffff, { unique: true }), RC * 5);
+  const rCols = [0x8fbf6a, 0xc9b46a, 0x7aa860].map((h) => new THREE.Color(h));
+  for (let i = 0; i < RC; i++) {
+    const a = lr() * Math.PI * 2, r = rimR(a) + OUT + 0.6 + lr() * 1.8;
+    const x = DISC.x + Math.cos(a) * r, z = DISC.z + Math.sin(a) * r;
+    for (let k = 0; k < 5; k++) {
+      place(reeds, i * 5 + k, x + (lr() - 0.5) * 0.8, -2.6, z + (lr() - 0.5) * 0.8, 1, 1.2 + lr() * 1.2, 1, 0, (lr() - 0.5) * 0.3, (lr() - 0.5) * 0.3);
+      reeds.setColorAt(i * 5 + k, rCols[(i + k) % 3]);
+    }
+  }
+  g.add(reeds);
   return g;
 }
 

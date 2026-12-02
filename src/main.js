@@ -198,6 +198,7 @@ function applyShichen(idx, instant) {
   S.setup(api, instant);
   for (const a of api.free) a.goHome(instant);
   updateCaption(idx);
+  if (!intro.on) follow(idx);
 }
 
 // ---------- lighting keyframes ----------
@@ -350,13 +351,25 @@ function jumpTo(i) {
 const autoBtn = document.getElementById('auto');
 function syncAuto() { autoBtn.querySelector('span').textContent = state.auto ? '❚❚' : '▶'; autoBtn.title = state.auto ? '暂停' : '自动播放'; }
 autoBtn.onclick = () => { state.auto = !state.auto; syncAuto(); };
-document.getElementById('reset').onclick = () => focus(HOME.target, 1);
+document.getElementById('reset').onclick = () => focus(HOME.target, 1, 2.2);
 syncAuto();
 
 let camTween = null;
-function focus(p, zoom) {
-  camTween = { from: controls.target.clone(), to: p.clone(), d0: camera.position.distanceTo(controls.target), d1: homeDist / zoom, t: 0 };
+const sph = () => { const o = camera.position.clone().sub(controls.target); const d = o.length(); return { az: Math.atan2(o.x, o.z), polar: Math.acos(o.y / d), d }; };
+// fly to p: the view turns a little toward the spot's side of town and settles at homeDist / zoom
+function focus(p, zoom, dur = 2.4) {
+  const s0 = sph(), home = p.distanceTo(HOME.target) < 0.01;
+  let az1 = home ? HOME.az : HOME.az + THREE.MathUtils.clamp(p.x * 0.012, -0.35, 0.35);
+  az1 = s0.az + Math.atan2(Math.sin(az1 - s0.az), Math.cos(az1 - s0.az));
+  const polar1 = home ? HOME.polar : HOME.polar - 0.06 * Math.min(1, zoom - 1);
+  camTween = { from: controls.target.clone(), to: p.clone(), a0: s0.az, a1: az1, p0: s0.polar, p1: polar1, d0: s0.d, d1: homeDist / zoom, t: 0, dur };
 }
+// follow the town: each new shichen glides the camera to its main spot
+function follow(idx) {
+  const [, x, z, zoom] = SHICHEN[idx].spots[0];
+  focus(V(x, 0, z), THREE.MathUtils.clamp((zoom ?? 2) * 0.85, 1.15, 1.9), 3.2);
+}
+controls.addEventListener('start', () => { camTween = null; });
 addEventListener('keydown', (e) => {
   if (e.key === 'ArrowRight') jumpTo((state.idx + 1) % 12);
   if (e.key === 'ArrowLeft') jumpTo((state.idx + 11) % 12);
@@ -365,7 +378,7 @@ addEventListener('keydown', (e) => {
 
 // ---------- loop ----------
 const params = new URLSearchParams(location.search);
-const intro = { on: !params.has('still') && !params.has('nointro') && !params.has('t'), t: 0, dur: 9 };
+const intro = { on: !params.has('still') && !params.has('nointro') && !params.has('t'), t: 0, dur: 11 };
 const startIdx = params.has('t') ? (+params.get('t') % 12) : intro.on ? 0 : 2;
 state.dayPos = intro.on ? 1.0 : startIdx + 0.5;
 applyShichen(startIdx, true);
@@ -381,11 +394,28 @@ function placeCam(target, az, polar, dist) {
   camera.position.set(target.x + Math.sin(polar) * Math.sin(az) * dist, target.y + Math.cos(polar) * dist, target.z + Math.sin(polar) * Math.cos(az) * dist);
   camera.lookAt(target);
 }
+// keyframes in (az offset, polar, distance); distances are in world units so the path threads the mountain gaps
+const INTRO_KEYS = [
+  { at: 0, az: 0.32, polar: 0.98, d: 430, tg: V(0, 0, -12) },
+  { at: 0.42, az: 0.16, polar: 1.34, d: 150, tg: V(0, 3, -4) },
+  { at: 0.72, az: -0.42, polar: 1.24, d: 88, tg: V(4, 1, 2) },
+  { at: 1, az: 0, polar: HOME.polar, d: -1, tg: HOME.target },
+];
+const cr = (p0, p1, p2, p3, t) => 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t);
+function introAt(u) {
+  const K = INTRO_KEYS.map((k) => ({ ...k, d: k.d < 0 ? homeDist : k.d }));
+  let i = 0; while (i < K.length - 2 && u > K[i + 1].at) i++;
+  const t = (u - K[i].at) / (K[i + 1].at - K[i].at);
+  const k0 = K[Math.max(0, i - 1)], k1 = K[i], k2 = K[i + 1], k3 = K[Math.min(K.length - 1, i + 2)];
+  const f = (key) => cr(k0[key], k1[key], k2[key], k3[key], t);
+  const tg = V(cr(k0.tg.x, k1.tg.x, k2.tg.x, k3.tg.x, t), cr(k0.tg.y, k1.tg.y, k2.tg.y, k3.tg.y, t), cr(k0.tg.z, k1.tg.z, k2.tg.z, k3.tg.z, t));
+  return { tg, az: HOME.az + f('az'), polar: f('polar'), d: f('d') };
+}
 function runIntro(rawDt) {
   intro.t += rawDt;
-  const u = Math.min(1, intro.t / intro.dur), e = ease(u), eo = 1 - Math.pow(1 - u, 3);
-  const tg = V(0, 0, -32).lerp(HOME.target, e);
-  placeCam(tg, HOME.az + 2.1 * (1 - e), 0.12 + (HOME.polar - 0.12) * e, homeDist * (4.2 - 3.2 * eo));
+  const u = Math.min(1, intro.t / intro.dur), e = 0.5 - 0.5 * Math.cos(Math.PI * u);
+  const k = introAt(e);
+  placeCam(k.tg, k.az, k.polar, k.d);
   // dawn breaks while we fly in
   state.dayPos = 1.0 + 1.5 * ease(Math.min(1, u * 1.1));
   const idx = Math.floor(state.dayPos);
@@ -421,11 +451,11 @@ function frame() {
   events(dt, state.idx, state.dayPos - Math.floor(state.dayPos));
 
   if (camTween && !intro.on) {
-    const c = camTween; c.t = Math.min(1, c.t + rawDt / 1.3);
-    const e = 1 - Math.pow(1 - c.t, 3);
-    const off = camera.position.clone().sub(controls.target).normalize();
-    controls.target.copy(c.from).lerp(c.to, e);
-    camera.position.copy(controls.target).addScaledVector(off, c.d0 + (c.d1 - c.d0) * e);
+    const c = camTween; c.t = Math.min(1, c.t + rawDt / c.dur);
+    const e = c.t < 0.5 ? 4 * c.t ** 3 : 1 - (-2 * c.t + 2) ** 3 / 2;
+    // a slight lift in the middle of the move, like a crane
+    const lift = Math.sin(Math.PI * e) * Math.min(0.12, c.from.distanceTo(c.to) * 0.004);
+    placeCam(c.from.clone().lerp(c.to, e), c.a0 + (c.a1 - c.a0) * e, c.p0 + (c.p1 - c.p0) * e - lift, c.d0 + (c.d1 - c.d0) * e + lift * 60);
     if (c.t >= 1) camTween = null;
   }
   if (!intro.on) {
