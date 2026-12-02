@@ -20,7 +20,7 @@ export function buildFestival(scene) {
 
   // ---- poles along both edges of the street, and lantern strings criss-crossing between them ----
   const X = [-30, -26, -22, -18, -14, -10, -6, -2, 2, 6, 10, 14, 18, 22, 26, 30];
-  const ZF = 11.05, ZB = 16.6, TOP = 4.4;
+  const ZF = 11.05, ZB = 16.6, TOP = 6.6;
   const poles = [];
   for (const x of X) for (const z of [ZF, ZB]) poles.push(new THREE.CylinderGeometry(0.05, 0.07, TOP, 5).translate(x, TOP / 2, z));
   G.add(mesh(mergeGeometries(poles), toon(0x8a6a3a)));
@@ -37,7 +37,7 @@ export function buildFestival(scene) {
     for (let k = 0; k <= 10; k++) pts.push(sag(a, b, k / 10, 0.7));
     wire.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 12, 0.018, 3));
     for (let k = 0; k < 14; k++) { const p = sag(a, b, (k + 0.5) / 14, 0.7); bulbs.push(p.add(V(0, -0.05, 0))); }
-    for (const t of [0.22, 0.5, 0.78]) {
+    for (const t of [0.1, 0.22, 0.78, 0.9]) { // keep the middle of the street clear for the dragon and the floats
       const p = sag(a, b, t, 0.7), r = rnd(0.2, 0.32), ci = Math.floor(rnd(0, COLORS.length)), shape = Math.random();
       const y = p.y - 0.45 - r;
       const geo = (shape < 0.6 ? sphere.clone().scale(r, r * 1.08, r) : shape < 0.85 ? drum.clone().scale(r * 0.9, r, r * 0.9) : sphere.clone().scale(r * 0.8, r * 1.5, r * 0.8)).translate(p.x, y, p.z);
@@ -108,16 +108,28 @@ export function buildFestival(scene) {
 
   // ---- the carp lantern, carried on poles ----
   const fish = makeCarp();
+  // the procession: carp first, then a lotus, a deer and a peach, each on its own poles
+  const lotusL = makeLotusLantern(), deer = makeDeerLantern(), peach = makePeachLantern();
+  const floats = [
+    { g: fish.group, at: 0, y: 3.55, fish: true, crew: [[-1.9, -0.42], [-1.9, 0.42], [0, -0.42], [0, 0.42], [1.9, -0.42], [1.9, 0.42]] },
+    { g: lotusL, at: -6.8, y: 3.2, crew: [[0, 0]] },
+    { g: deer, at: -11.6, y: 2.45, crew: [[-0.75, 0], [0.75, 0]] },
+    { g: peach, at: -16.2, y: 3.2, crew: [[0, 0]] },
+  ];
   const bearers = [];
-  for (let i = 0; i < 6; i++) {
-    const f = makeFigure({ shirt: [0xd9302c, 0x2fa38c, 0xf2b93a][i % 3], style: i % 2 ? 'band' : 'short', outfit: 'pants', elder: false });
-    f.arms.forEach((a) => (a.rotation.x = -2.9));
-    f.pole = mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.9, 5).translate(0, 2.55, 0.25), toon(C.wood));
-    f.g.add(f.pole);
-    G.add(f.g); bearers.push(f);
-  }
+  floats.forEach((fl, fi) => {
+    if (!fl.fish) G.add(fl.g);
+    fl.bearers = fl.crew.map(([along, side], i) => {
+      const f = makeFigure({ shirt: [0xd9302c, 0x2fa38c, 0xf2b93a, 0x3c6be0][(i + fi) % 4], style: (i + fi) % 2 ? 'band' : 'short', outfit: 'pants', elder: false });
+      f.arms.forEach((a) => (a.rotation.x = -2.9));
+      const L = fl.y - 1.6;
+      f.pole = mesh(new THREE.CylinderGeometry(0.04, 0.04, L, 5).translate(0, 1.6 + L / 2, 0.25), toon(C.wood));
+      f.g.add(f.pole); f.along = along; f.side = side;
+      G.add(f.g); bearers.push(f); return f;
+    });
+  });
   G.add(fish.group); fest.fish = fish; fest.bearers = bearers;
-  const route = new THREE.CatmullRomCurve3([[-30, 12.4], [0, 12.2], [30, 12.4], [34, 13.8], [30, 15.2], [0, 15.4], [-30, 15.2], [-34, 13.8]].map(([x, z]) => V(x, 0, z)), true, 'centripetal');
+  const route = new THREE.CatmullRomCurve3([[-30, 12.9], [0, 12.8], [30, 12.9], [33.5, 13.8], [30, 14.7], [0, 14.8], [-30, 14.7], [-33.5, 13.8]].map(([x, z]) => V(x, 0, z)), true, 'centripetal');
   const RL = route.getLength();
   let dist = 0, t = 0;
 
@@ -143,20 +155,22 @@ export function buildFestival(scene) {
     }
     // the carp parade walks the street at 亥
     const on = idx === 9;
-    fish.group.visible = on; bearers.forEach((b) => (b.g.visible = on));
+    floats.forEach((fl) => (fl.g.visible = on)); bearers.forEach((b) => (b.g.visible = on));
     if (!on) return;
     dist = (dist + dt * 1.6) % RL;
-    const u = dist / RL, p = route.getPointAt(u), tan = route.getTangentAt(u), yaw = Math.atan2(tan.x, tan.z);
-    fish.group.position.set(p.x, 3.55 + Math.sin(t * 2.2) * 0.12, p.z);
-    fish.group.rotation.set(0, yaw - Math.PI / 2, Math.sin(t * 1.1) * 0.05);
     fish.body.rotation.y = Math.sin(t * 2.4) * 0.08;
     fish.tail.rotation.y = Math.sin(t * 2.4 - 0.8) * 0.45;
-    bearers.forEach((b, i) => {
-      const along = [-1.9, -1.9, 0, 0, 1.9, 1.9][i], side = i % 2 ? 0.42 : -0.42;
-      const q = route.getPointAt(((dist + along) / RL + 1) % 1);
-      b.g.position.set(q.x + tan.z * side, Math.abs(Math.sin(t * 9 + i)) * 0.05, q.z - tan.x * side);
-      b.g.rotation.y = yaw;
-      b.legs[0].rotation.x = Math.sin(t * 9 + i) * 0.5; b.legs[1].rotation.x = -b.legs[0].rotation.x;
+    floats.forEach((fl, fi) => {
+      const d0 = dist + fl.at, u = ((d0 / RL) % 1 + 1) % 1, p = route.getPointAt(u), tan = route.getTangentAt(u), yaw = Math.atan2(tan.x, tan.z);
+      fl.g.position.set(p.x, fl.y + Math.sin(t * 2.2 + fi) * 0.1, p.z);
+      fl.g.rotation.set(0, fl.fish ? yaw - Math.PI / 2 : yaw, Math.sin(t * 1.1 + fi) * 0.05);
+      fl.bearers.forEach((b, i) => {
+        const solo = fl.crew.length === 1;
+        const q = route.getPointAt((((d0 + b.along - (solo ? 0.25 : 0)) / RL) % 1 + 1) % 1);
+        b.g.position.set(q.x + tan.z * b.side, Math.abs(Math.sin(t * 9 + i + fi)) * 0.05, q.z - tan.x * b.side);
+        b.g.rotation.y = yaw;
+        b.legs[0].rotation.x = Math.sin(t * 9 + i + fi) * 0.5; b.legs[1].rotation.x = -b.legs[0].rotation.x;
+      });
     });
   };
   return fest;
@@ -219,4 +233,80 @@ function makeCarp() {
   const ts = new THREE.Shape(); ts.moveTo(0, 0); ts.quadraticCurveTo(-1.0, 1.4, -1.8, 1.5); ts.quadraticCurveTo(-1.1, 0.2, -1.8, -1.3); ts.quadraticCurveTo(-0.9, -1.1, 0, 0);
   tail.add(mesh(new THREE.ShapeGeometry(ts), fin, false, false));
   return { group, body, tail };
+}
+
+// ---- more lanterns for the procession ----
+function canvasTex(w, h, draw) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'));
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const paperOf = (tex, k = 0.7) => glowMat(0xffffff, k, 0xffffff, { map: tex, emissiveMap: tex, side: THREE.DoubleSide });
+
+// a lotus: three rings of pink petals around a golden seed pod, on a round green leaf
+export function makeLotusLantern() {
+  const g = new THREE.Group();
+  const petal = new THREE.SphereGeometry(1, 12, 8).scale(0.3, 0.64, 0.13).translate(0, 0.58, 0);
+  [[8, 1.05, 0xff6fa3, 1.0, 0], [8, 0.62, 0xff97bf, 0.86, 0.5], [6, 0.28, 0xffc6dc, 0.7, 0.2]].forEach(([n, tilt, col, sc, off]) => {
+    const list = [];
+    for (let k = 0; k < n; k++) list.push(petal.clone().scale(sc, sc, sc).rotateX(tilt).rotateY(((k + off) / n) * Math.PI * 2).translate(0, 0.15, 0));
+    g.add(mesh(mergeGeometries(list), glowMat(col, 0.5, col, { side: THREE.DoubleSide }), false, false));
+  });
+  const pod = mesh(new THREE.CylinderGeometry(0.24, 0.17, 0.22, 14), glowMat(0xffd060, 0.6), false, false); pod.position.y = 0.45; g.add(pod);
+  const leaf = mesh(new THREE.CylinderGeometry(1.05, 0.95, 0.07, 22, 1, false, 0.25, Math.PI * 2 - 0.5), toon(0x3e9a5a), false, false); g.add(leaf);
+  const rim = mesh(new THREE.TorusGeometry(1.0, 0.03, 4, 28), toon(0x2c7a45), false, false); rim.rotation.x = Math.PI / 2; rim.position.y = 0.04; g.add(rim);
+  g.scale.setScalar(1.25);
+  return g;
+}
+
+// a spotted deer with golden antlers, standing on a little red board
+export function makeDeerLantern() {
+  const g = new THREE.Group();
+  const tex = canvasTex(256, 128, (c) => {
+    const gr = c.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, '#e98a3a'); gr.addColorStop(0.6, '#f6b25a'); gr.addColorStop(1, '#fff0d0');
+    c.fillStyle = gr; c.fillRect(0, 0, 256, 128);
+    c.fillStyle = 'rgba(255,250,235,0.95)';
+    for (let k = 0; k < 40; k++) { c.beginPath(); c.arc(Math.random() * 256, 10 + Math.random() * 60, 4 + Math.random() * 4, 0, Math.PI * 2); c.fill(); }
+  });
+  const paper = paperOf(tex, 0.38), cream = glowMat(0xfff0d8, 0.3), dark = toon(0x2a1c18), gold = glowMat(0xffc94a, 0.5);
+  const add = (geo, mat, x, y, z, rx = 0, rz = 0) => { const m = mesh(geo, mat, false, false); m.position.set(x, y, z); m.rotation.set(rx, 0, rz); g.add(m); return m; };
+  add(new THREE.BoxGeometry(0.9, 0.08, 1.7), toon(0xc9302c), 0, 0.04, 0);
+  add(new THREE.CapsuleGeometry(0.4, 0.85, 6, 14), paper, 0, 1.18, 0, Math.PI / 2);
+  add(new THREE.CylinderGeometry(0.16, 0.24, 0.8, 12), paper, 0, 1.68, 0.58, 0.55);
+  add(new THREE.SphereGeometry(0.25, 14, 10), paper, 0, 2.06, 0.84).scale.set(0.9, 0.9, 1.15);
+  add(new THREE.SphereGeometry(0.14, 10, 8), cream, 0, 1.98, 1.12);
+  add(new THREE.SphereGeometry(0.05, 6, 5), dark, 0, 2.02, 1.25);
+  for (const s of [-1, 1]) {
+    add(new THREE.SphereGeometry(0.045, 6, 5), dark, s * 0.17, 2.12, 1.0);
+    add(new THREE.ConeGeometry(0.09, 0.32, 6), paper, s * 0.2, 2.24, 0.76, 0, -s * 1.15);
+    for (const pts of [[[s * 0.08, 2.26, 0.8], [s * 0.2, 2.62, 0.7], [s * 0.36, 2.9, 0.52]], [[s * 0.18, 2.55, 0.72], [s * 0.42, 2.66, 0.86]], [[s * 0.28, 2.78, 0.6], [s * 0.5, 2.92, 0.62]]])
+      g.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(([x, y, z]) => V(x, y, z))), 8, 0.035, 5), gold, false, false));
+    for (const z of [-0.46, 0.46]) add(new THREE.CylinderGeometry(0.06, 0.05, 0.85, 6), paper, s * 0.2, 0.5, z);
+  }
+  add(new THREE.SphereGeometry(0.1, 8, 6), cream, 0, 1.34, -0.72);
+  g.scale.setScalar(0.92);
+  return g;
+}
+
+// a big pink peach with a pointed tip and a crease, on a stalk with two leaves
+export function makePeachLantern() {
+  const g = new THREE.Group();
+  const geo = new THREE.SphereGeometry(0.62, 26, 18), p = geo.attributes.position, v = V();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i); const n = v.clone().normalize();
+    const crease = 1 - 0.09 * Math.exp(-(Math.atan2(n.x, n.z) ** 2) / 0.04) * (1 - Math.abs(n.y));
+    v.multiplyScalar(crease); v.y += 0.3 * Math.max(0, n.y) ** 5;
+    p.setXYZ(i, v.x, v.y, v.z);
+  }
+  geo.computeVertexNormals();
+  const tex = canvasTex(64, 256, (c) => {
+    const gr = c.createLinearGradient(0, 0, 0, 256);
+    gr.addColorStop(0, '#ff4f78'); gr.addColorStop(0.45, '#ff8fa8'); gr.addColorStop(0.8, '#ffd9a8'); gr.addColorStop(1, '#e9f0a0');
+    c.fillStyle = gr; c.fillRect(0, 0, 64, 256);
+  });
+  const fruit = mesh(geo, paperOf(tex, 0.45), false, false); fruit.position.y = 0.78; g.add(fruit);
+  const stalk = mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.3, 6), toon(0x7a4a2a), false, false); stalk.position.y = 0.12; g.add(stalk);
+  const ls = new THREE.Shape(); ls.moveTo(0, 0); ls.quadraticCurveTo(0.22, 0.3, 0, 0.75); ls.quadraticCurveTo(-0.22, 0.3, 0, 0);
+  for (const s of [-1, 1]) { const l = mesh(new THREE.ShapeGeometry(ls), glowMat(0x5cc06a, 0.5, 0x3e9a5a, { side: THREE.DoubleSide }), false, false); l.position.set(0, 0.18, 0); l.rotation.set(0.3, s * 0.6, s * 1.05); g.add(l); }
+  g.scale.setScalar(1.35);
+  return g;
 }

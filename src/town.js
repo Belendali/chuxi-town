@@ -723,11 +723,8 @@ export function buildTown(scene) {
   const plaque = mesh(new THREE.PlaneGeometry(2.6, 0.85), textMat('宗祠', false, '#2b2220', '#f1c25a'), false, false);
   plaque.position.set(0, 0.45 + 3.1, hz + 4.2); hg.add(plaque);
   for (const x of [-3.1, 3.1]) { const l = makeLantern(0.62); l.position.set(x, 0.45 + 2.8, hz + 4.0); hg.add(l); hall.lanterns.push(l); }
-  for (const sx of [-1, 1]) { // stone lions
-    const lion = new THREE.Group();
-    lion.add(box(1.1, 0.8, 1.3, toon(0xb9b2a8), 0, 0.4, 0));
-    const b = mesh(new THREE.SphereGeometry(0.55, 8, 6), toon(0x9d978e, { flatShading: true })); b.position.set(0, 1.2, -0.1); b.scale.set(1, 1.1, 1.2); lion.add(b);
-    const hd = mesh(new THREE.IcosahedronGeometry(0.5, 0), toon(0x8f8980, { flatShading: true })); hd.position.set(0, 1.85, 0.25); lion.add(hd);
+  for (const sx of [-1, 1]) { // stone lions on carved plinths, red silk balls for the new year
+    const lion = makeStoneLion(sx);
     lion.position.set(sx * 3.6, 0, hz + 6.2); hg.add(lion);
   }
   // offering table (午时)
@@ -917,4 +914,67 @@ export function buildTown(scene) {
 
   town.L1 = L1; town.R1 = R1;
   return town;
+}
+
+// A seated stone lion facing +z, about 2.6 tall with its plinth. sx = -1 is the male (paw on an embroidered ball),
+// sx = 1 the female (paw on a cub). Both wear a red silk ball for the new year.
+export function makeStoneLion(sx) {
+  const g = new THREE.Group();
+  const stone = toon(0xbdb5a9, { flatShading: true }), deep = toon(0x9c948a, { flatShading: true }), base = toon(0xa8a196);
+  const red = toon(0xe23a2c), dark = toon(0x4a423c);
+  const add = (geo, mat, x, y, z, sxs = 1, sys = 1, szs = 1) => { const m = mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sxs, sys, szs); g.add(m); return m; };
+  const S = (r, d = 1) => new THREE.IcosahedronGeometry(r, d);
+  // plinth: foot, carved panel with a red cloud motif, cap
+  add(new THREE.BoxGeometry(1.4, 0.22, 1.6), base, 0, 0.11, 0);
+  add(new THREE.BoxGeometry(1.15, 0.55, 1.35), stone, 0, 0.495, 0);
+  add(new THREE.BoxGeometry(0.85, 0.34, 0.02), deep, 0, 0.5, 0.68);
+  for (const x of [-0.18, 0.18]) add(new THREE.TorusGeometry(0.09, 0.025, 4, 10, Math.PI * 1.5), red, x, 0.5, 0.7);
+  add(new THREE.BoxGeometry(1.32, 0.12, 1.52), base, 0, 0.83, 0);
+  const Y = 0.89;
+  // body: haunches, chest, legs
+  add(S(0.42), stone, 0, Y + 0.36, -0.22, 1.2, 0.85, 1.05);
+  add(S(0.37), stone, 0, Y + 0.7, 0.04, 1.0, 1.25, 0.9);
+  for (const x of [-1, 1]) {
+    add(S(0.2), stone, x * 0.36, Y + 0.18, -0.02, 0.9, 1, 1.4);              // hind paws
+    const raised = x === -sx;                                                  // the paw on the ball / cub
+    const leg = add(new THREE.CylinderGeometry(0.1, 0.12, 0.62, 7), stone, x * 0.22, Y + 0.33 + (raised ? 0.14 : 0), 0.32);
+    leg.rotation.x = raised ? 0.35 : 0;
+    add(S(0.13), stone, x * 0.22, Y + 0.06 + (raised ? 0.32 : 0), 0.42 + (raised ? 0.06 : 0), 1.1, 0.7, 1.3);
+  }
+  // head: big round face, curly mane, bulging eyes, broad nose, open mouth with a stone ball
+  add(S(0.36), stone, 0, Y + 1.2, 0.22, 1.15, 1.0, 0.95);
+  const curls = [];
+  for (let row = 0; row < 3; row++) for (let k = 0; k < 9; k++) {
+    const a = (k / 8 - 0.5) * Math.PI * 1.35, rr = 0.4 + row * 0.03, h = 0.32 - row * 0.28;
+    curls.push(S(0.1, 0).translate(Math.sin(a) * rr, Y + 1.2 + h, 0.12 + Math.cos(a) * rr * 0.35 - row * 0.12));
+  }
+  for (let k = 0; k < 7; k++) curls.push(S(0.09, 0).translate((k - 3) * 0.1, Y + 0.88 - Math.abs(k - 3) * 0.02, 0.36)); // beard
+  for (let k = 0; k < 5; k++) curls.push(S(0.1, 0).translate(0, Y + 0.55 + k * 0.05, -0.62 - k * 0.04));        // tail curls
+  g.add(mesh(mergeGeometries(curls), deep));
+  for (const x of [-1, 1]) {
+    add(S(0.085), toon(0xd8d1c6), x * 0.15, Y + 1.3, 0.48);
+    add(S(0.04, 0), dark, x * 0.15, Y + 1.3, 0.56);
+    add(new THREE.BoxGeometry(0.17, 0.05, 0.08), deep, x * 0.15, Y + 1.41, 0.46).rotation.z = x * 0.25;
+    add(S(0.08, 0), deep, x * 0.34, Y + 1.42, 0.12);                          // ears
+  }
+  add(S(0.11), stone, 0, Y + 1.2, 0.56, 1.5, 0.8, 0.9);                       // nose
+  add(S(0.12), dark, 0, Y + 1.04, 0.47, 1.5, 0.6, 0.5);                       // mouth
+  add(S(0.06), stone, 0, Y + 1.04, 0.5);                                      // ball in the mouth
+  // under the raised paw
+  const px = -sx * 0.22;
+  if (sx < 0) {
+    add(new THREE.IcosahedronGeometry(0.18, 1), deep, px, Y + 0.18, 0.46);
+    add(new THREE.TorusGeometry(0.18, 0.025, 4, 14), stone, px, Y + 0.18, 0.46).rotation.y = 0.6;
+  } else {
+    add(S(0.13), stone, px, Y + 0.13, 0.5, 1.1, 0.8, 1.2);
+    add(S(0.09), stone, px, Y + 0.26, 0.58);
+  }
+  // red silk sash and a big silk flower on the chest
+  add(new THREE.TorusGeometry(0.3, 0.05, 6, 18), red, 0, Y + 0.95, 0.12, 1, 1, 0.9).rotation.x = Math.PI / 2 + 0.35;
+  const flower = new THREE.Group(); flower.position.set(0, Y + 0.84, 0.43); g.add(flower);
+  for (let k = 0; k < 6; k++) { const pt = mesh(S(0.08, 1), red); const a = k / 6 * Math.PI * 2; pt.position.set(Math.cos(a) * 0.09, Math.sin(a) * 0.09, 0); pt.scale.set(1, 1, 0.6); flower.add(pt); }
+  const fc = mesh(S(0.05, 1), toon(C.gold)); fc.position.z = 0.03; flower.add(fc);
+  for (const x of [-1, 1]) { const rb = mesh(new THREE.BoxGeometry(0.06, 0.32, 0.02), red); rb.position.set(x * 0.06, -0.2, 0.02); rb.rotation.z = x * 0.25; flower.add(rb); }
+  g.rotation.y = -sx * 0.18; // turned a little toward the plaza's centre line
+  return g;
 }

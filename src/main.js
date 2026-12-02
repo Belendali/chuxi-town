@@ -696,4 +696,4 @@ function frame() {
 }
 setLang(LANG.en, false);
 frame();
-window.__town = { state, jumpTo, agents, town, camera, controls, intro, focus, fest, runners };
+window.__town = { state, jumpTo, agents, town, camera, controls, intro, focus, fest, runners, parade };
