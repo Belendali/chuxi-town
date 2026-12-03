@@ -127,6 +127,7 @@ const pickRect = (area) => (area.rects ? area.rects[Math.floor(Math.random() * a
 // A small graph of points along the lanes, plaza and street. Walkers travel node to node,
 // so they go around houses, stalls and tables instead of through them.
 let NAV = null;
+export const navNodes = () => NAV;
 export function setNav(points, links) {
   const nodes = {};
   for (const [k, x, z] of points) nodes[k] = { k, p: V(x, 0, z), n: [] };
@@ -164,7 +165,30 @@ export function navPath(a, b) {
 // Keep people from walking through each other: a soft push apart, plus a sidestep to the right
 // when someone is coming straight at you. Seated people never move; busy ones barely give way.
 const RAD = { kid: 0.27, adult: 0.34 };
-export function separate(list, obstacles, dt) {
+// fade a figure in or out (its materials are made its own the first time)
+export function figAlpha(fig, a) {
+  if (!fig.mats) {
+    const map = new Map();
+    fig.g.traverse((o) => { if (!o.isMesh) return; if (!map.has(o.material)) map.set(o.material, o.material.clone()); o.material = map.get(o.material); });
+    if (map.has(fig.bodyMat)) fig.bodyMat = map.get(fig.bodyMat);
+    fig.mats = [...map.values()];
+  }
+  for (const m of fig.mats) { const t = a < 0.999; if (m.transparent !== t) { m.transparent = t; m.needsUpdate = true; } m.opacity = a; m.depthWrite = a > 0.6; }
+}
+// walls nobody walks through: boxes {x, z, c, s, hw, hd} (centre, cos/sin of the y rotation, half sizes)
+function pushOutOfWalls(a, walls) {
+  const r = (a.kid ? RAD.kid : RAD.adult) + 0.06, p = a.pos;
+  for (const w of walls) {
+    const dx = p.x - w.x, dz = p.z - w.z;
+    let lx = dx * w.c - dz * w.s, lz = dx * w.s + dz * w.c;
+    const ex = w.hw + r - Math.abs(lx), ez = w.hd + r - Math.abs(lz);
+    if (ex <= 0 || ez <= 0) continue;
+    if (ex < ez) lx = Math.sign(lx || 1) * (w.hw + r); else lz = Math.sign(lz || 1) * (w.hd + r);
+    p.x = w.x + lx * w.c + lz * w.s; p.z = w.z - lx * w.s + lz * w.c;
+  }
+}
+export function separate(list, obstacles, dt, walls = []) {
+  for (const a of list) if (a.g.visible && !a.sitting) pushOutOfWalls(a, walls);
   const n = list.length, k = Math.min(1, dt * 10);
   for (let i = 0; i < n; i++) {
     const a = list[i]; if (!a.g.visible || a.ghostT > 0) continue;
@@ -205,6 +229,7 @@ export class Agent {
     this.newColor = new THREE.Color(pick(NEW_CLOTHES));
     this.clothesT = 0; this.clothesTarget = 0; this.clothesDelay = 0;
     this.stuck = 0; this.yieldT = 0; this.ghostT = 0; this.px = 0; this.pz = 0;
+    this.alpha = 1; this.fadeTo = 1;
     this.g.visible = false;
   }
   get pos() { return this.g.position; }
@@ -239,26 +264,33 @@ export class Agent {
     this.fig.legs.forEach((l) => { l.rotation.x = on ? -1.45 : 0; l.userData.knee.rotation.x = on ? 1.45 : 0; });
     if (look) this.look = look;
   }
+  // the doorstep, right in front of the door (houses only)
+  step() { const h = this.home; return h.group ? h.group.localToWorld(h.doorLocal.clone().add(new THREE.Vector3(0, 0, -1.9))).setY(0) : null; }
+  setAlpha(a) { this.alpha = a; this.fadeTo = a; if (a < 1 || this.fig.mats) figAlpha(this.fig, a); }
+  // out of the front door: appear on the doorstep, fading in as they step out
   leaveHome() {
     if (!this.g.visible) {
+      const st = this.step();
       this.g.visible = true;
-      this.g.position.copy(this.home.door);
-      this.path = this.home.route.map((p) => p.clone());
+      this.g.position.copy(st || this.home.door);
+      this.path = [...(st ? [this.home.door.clone()] : []), ...this.home.route.map((p) => p.clone())];
+      this.setAlpha(0); this.fadeTo = 1;
     }
   }
   // the walk from where this path currently ends to p, along the walkways
   via(p) { const from = this.path.length ? this.path[this.path.length - 1] : this.pos; return navPath(from, p); }
   homePath() {
-    const back = [...this.home.route.slice().reverse(), this.home.door].map((p) => p.clone());
+    const st = this.step();
+    const back = [...this.home.route.slice().reverse(), this.home.door, ...(st ? [st] : [])].map((p) => p.clone());
     return [...navPath(this.pos, back[0]), ...back];
   }
-  reset() { this.sit(false); this.anim = null; this.onArrive = null; this.path = []; this.chase = null; this.chaseT = 0; }
+  reset() { this.sit(false); this.anim = null; this.onArrive = null; this.path = []; this.chase = null; this.chaseT = 0; if (this.g.visible) this.fadeTo = 1; }
 
   goTo(p, look, instant, onArrive) {
     this.reset();
     this.look = look || null;
     if (instant) {
-      this.g.visible = true; this.g.position.copy(p); this.mode = 'stand'; this.faceLook(true);
+      this.g.visible = true; this.g.position.copy(p); this.mode = 'stand'; this.faceLook(true); if (this.alpha < 1) this.setAlpha(1);
       if (onArrive) onArrive(this);
       return this;
     }
@@ -291,7 +323,7 @@ export class Agent {
     this.mode = 'home';
     return this;
   }
-  hide() { this.g.visible = false; this.mode = 'hidden'; this.path = []; this.setItem(null); this.sit(false); }
+  hide() { this.g.visible = false; this.mode = 'hidden'; this.path = []; this.setItem(null); this.sit(false); if (this.alpha < 1) this.setAlpha(1); }
 
   faceTo(yaw, dt) {
     let d = yaw - this.g.rotation.y;
@@ -313,6 +345,11 @@ export class Agent {
       this.fig.bodyMat.color.copy(this.oldColor).lerp(this.newColor, this.clothesT);
     }
     if (!this.g.visible) return;
+    if (this.alpha !== this.fadeTo) {
+      this.alpha = this.fadeTo > this.alpha ? Math.min(this.fadeTo, this.alpha + dt * 1.8) : Math.max(this.fadeTo, this.alpha - dt * 1.8);
+      figAlpha(this.fig, this.alpha);
+      if (this.alpha <= 0) { this.hide(); return; }
+    }
     this.t += dt;
     const pos = this.pos;
     let moving = false;
@@ -336,7 +373,7 @@ export class Agent {
       if (dist > 0.001) this.faceTo(Math.atan2(dx, dz), dt);
       moving = true;
       if (!this.path.length) {
-        if (this.mode === 'home') { this.hide(); return; }
+        if (this.mode === 'home') { this.mode = 'enter'; this.fadeTo = 0; } // in through the door
         if (this.mode === 'wander') this.wait = 0.6 + Math.random() * 3;
         if (this.mode === 'go') { this.mode = 'stand'; const cb = this.onArrive; this.onArrive = null; if (cb) cb(this); }
       }

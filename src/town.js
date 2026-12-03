@@ -906,10 +906,12 @@ export function buildTown(scene) {
   // courtyard in front of L1
   const cy = new THREE.Group(), wallM = stoneMat(1.2, 0.4), cap = toon(C.pink);
   const cz0 = -13.1, cz1 = -4.9, cx0 = -26.6, cx1 = -17.4;
-  const wall = (x, z, w, d) => { cy.add(box(w, 1.7, d, wallM, x, 0.85, z)); cy.add(box(w + 0.1, 0.16, d + 0.1, cap, x, 1.75, z)); };
+  const cwalls = []; // for walking: nobody goes through these
+  const wall = (x, z, w, d) => { cy.add(box(w, 1.7, d, wallM, x, 0.85, z)); cy.add(box(w + 0.1, 0.16, d + 0.1, cap, x, 1.75, z)); cwalls.push([x, z, w + 0.1, d + 0.1]); };
   wall(cx0, (cz0 + cz1) / 2, 0.4, cz1 - cz0); wall(cx1, (cz0 + cz1) / 2, 0.4, cz1 - cz0);
   wall((cx0 - 1.3 + -22) / 2 + 0.05, cz1, (-22 - 1.3) - cx0, 0.4); wall((cx1 + 1.3 + -22) / 2 - 0.05, cz1, cx1 - (-22 + 1.3), 0.4);
   cy.add(box(0.35, 2.6, 0.5, toon(C.pink), -23.4, 1.3, cz1)); cy.add(box(0.35, 2.6, 0.5, toon(C.pink), -20.6, 1.3, cz1));
+  cwalls.push([-23.4, cz1, 0.35, 0.5], [-20.6, cz1, 0.35, 0.5]);
   cy.add(box(3.2, 0.35, 0.55, toon(C.pink), -22, 2.6, cz1));
   const floor = box(cx1 - cx0, 0.06, cz1 - cz0, toon(0xe7d8c8), (cx0 + cx1) / 2, 0.05, (cz0 + cz1) / 2); floor.castShadow = false; cy.add(floor);
   const tc = V(-22, 0, -8.9);
@@ -929,7 +931,7 @@ export function buildTown(scene) {
     seats.push(p);
   }
   scene.add(cy);
-  town.courtyard = { center: tc, seats, area: { x: [cx0 + 0.8, cx1 - 0.8], z: [cz0 + 0.6, -6] }, gate: V(-22, 0, -4.2) };
+  town.courtyard = { center: tc, seats, area: { x: [cx0 + 0.8, cx1 - 0.8], z: [cz0 + 0.6, -6] }, gate: V(-22, 0, -4.2), walls: cwalls };
 
   // lanes between the houses, and a short path from every door to its lane
   for (const [a, b] of [[[-36, -4.6], [36, -4.6]], [[-33, -23.8], [34, -23.8]], [[-12.5, -23.8], [-12.5, -4.6]], [[12.5, -23.8], [12.5, -4.6]], [[26.7, -23.8], [26.7, -4.6]]])

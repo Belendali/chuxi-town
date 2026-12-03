@@ -6,7 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { buildTown, glow, makeMandarin, makeLantern, V } from './town.js';
-import { Agent, makeFigure, setNav, separate } from './people.js';
+import { Agent, makeFigure, setNav, separate, figAlpha, navNodes } from './people.js';
 import { Sparks, Smoke, Scraps } from './fx.js';
 import { Parade } from './parade.js';
 import { SHICHEN } from './shichen.js';
@@ -134,13 +134,16 @@ function pinwheel() {
 }
 const pw = pinwheel(); runners[0].setItem(pw);
 const crowd = [...agents, ...runners];
-function setRunners(on) {
+function setRunners(on, instant) {
+  runners.forEach((a, i) => {
+    if (!on) { a.chase = null; if (!a.g.visible) return; if (instant) { a.hide(); return; } a.home = homes[i % homes.length]; a.speed = 2.6; a.goHome(false); return; } // run home for the night
+  });
+  if (!on) return;
   for (const a of runners) {
-    if (!on) { a.hide(); a.chase = null; continue; }
     if (a.g.visible) continue;
     if (!a.leader) { a.g.visible = false; runLoop(a, a.loop, 1); if (a === runners[0]) a.setItem(pw); }
     else {
-      const L = a.leader; a.g.visible = true; a.g.position.copy(a.home.door).add(V(-1 - Math.random(), 0, 0.5));
+      const L = a.leader; a.g.visible = true; a.g.position.copy(a.home.door).add(V(-1 - Math.random(), 0, 0.5)); a.setAlpha(0); a.fadeTo = 1;
       a.mode = 'chase'; a.chase = () => L.pos.clone().add(V((Math.random() - 0.5) * 1.2, 0, (Math.random() - 0.5) * 1.2)); a.chaseT = 0;
     }
   }
@@ -170,6 +173,11 @@ function obstacles() {
   if (town.hall.offering.visible) for (const dx of [-1.3, -0.45, 0.45, 1.3]) add(V(town.hall.offeringPos.x + dx, 0, town.hall.offeringPos.z), 0.85);
   return obs;
 }
+// walls nobody walks through: the courtyard walls and every house's footprint
+const WALLS = [
+  ...town.courtyard.walls.map(([x, z, w, d]) => ({ x, z, c: 1, s: 0, hw: w / 2, hd: d / 2 })),
+  ...town.houses.map((h) => ({ x: h.group.position.x, z: h.group.position.z, c: Math.cos(h.group.rotation.y), s: Math.sin(h.group.rotation.y), hw: h.w / 2, hd: h.d / 2 })),
+];
 // potted trees people must walk around (display trees at the stalls, pairs by the doors)
 const POTS = [
   ...town.stalls.flatMap((s) => s.trees.map((o) => ({ o, p: o.getWorldPosition(V()), r: 0.6 }))),
@@ -199,9 +207,13 @@ function vendorBreaks(dt) {
   });
   breaks.push({ a, s, t: 8 + Math.random() * 6 });
 }
+let callDt = 0;
 function updateCalls(dt, idx) {
-  callT += dt;
-  elder.g.visible = idx >= 2 && idx <= 9;
+  callT += dt; callDt = dt;
+  const want = idx >= 2 && idx <= 9 ? 1 : 0; // he packs up and goes, never just gone
+  if (elder.alpha === undefined) elder.alpha = want;
+  if (elder.alpha !== want) { elder.alpha = want > elder.alpha ? Math.min(1, elder.alpha + callDt * 0.8) : Math.max(0, elder.alpha - callDt * 0.8); figAlpha(elder, elder.alpha); }
+  elder.g.visible = elder.alpha > 0;
   // the old man waves when someone talks to him, and now and then on his own
   const waving = elder.talkT > 0 || (callT % 9) < 1.6;
   if (elder.talkT > 0) elder.talkT -= dt;
@@ -213,10 +225,10 @@ function updateCalls(dt, idx) {
 const AREAS = {
   street: { x: [-32, 32], z: [12.3, 14.4] },
   plaza: { x: [-7.8, 9.5], z: [1.0, 7.6] },
-  fronts: { rects: [{ x: [-35, -14], z: [-5.3, -3.9] }, { x: [14, 35], z: [-5.0, -3.9] }] },
+  fronts: { rects: [{ x: [-35, -14], z: [-4.1, -3.6] }, { x: [14, 35], z: [-5.0, -3.9] }] }, // the lane just outside the courtyard wall
   tub: { x: [15.5, 19.5], z: [-5.5, -3.5] },
   // around the dinner table, never through it
-  courtyard: { rects: [{ x: [-25.9, -24.8], z: [-12, -6] }, { x: [-19.2, -18.1], z: [-12, -6] }, { x: [-25.6, -18.4], z: [-6.2, -5.5] }] },
+  courtyard: { rects: [{ x: [-25.6, -24.8], z: [-12, -6.2] }, { x: [-19.2, -18.4], z: [-12, -6.2] }, { x: [-25.4, -18.6], z: [-6.4, -5.9] }] },
 };
 
 // ---------- walkways ----------
@@ -240,7 +252,7 @@ const AREAS = {
   chain(['P1', 'P2', 'P3']); chain(['P4', 'P5', 'P6']); links.push(['P1', 'P4'], ['P2', 'P5'], ['P3', 'P6'], ['P4', 'N1'], ['P6', 'N2']);
   links.push(['P1', 'S-10.5'], ['P2', 'S-3.5'], ['P2', 'S3.5'], ['P3', 'S10.5'], ['P1', 'BW-14'], ['P3', 'BE14']);
   // lane in front of the houses (split by the hall's porch), the three north–south lanes and the back lane
-  chain([-36, -33, -27, -22, -17, -12.5].map((x) => add('F' + x, x, -4.6)));
+  chain([-36, -33, -27, -22, -17, -12.5].map((x) => add('F' + x, x, x > -28 && x < -15 ? -4.0 : -4.6))); // clear of the courtyard's front wall
   chain([12.5, 17, 21, 26.7, 32, 36].map((x) => add('F' + x, x, -4.6)));
   links.push(['N1', 'F-12.5'], ['N2', 'F12.5']);
   chain([-33, -31, -22, -12.5, -6, 0, 2, 12.5, 18, 26.7, 33].map((x) => add('B' + x, x, -23.8)));
@@ -307,7 +319,7 @@ const api = {
       const t = makeMandarin(0.5); t.position.set(0, -0.45, 0.05); a.setItem(t);
       a.mode = 'go'; a.look = null;
       a.path = a.homePath();
-      a.onArrive = () => { a.setItem(null); setDoorTrees(doorTreeCount + 1); a.hide(); a.wander(AREAS.street, false); };
+      a.onArrive = () => { a.setItem(null); setDoorTrees(doorTreeCount + 1); a.wander(AREAS.street, false); };
     });
   },
   lantern(a) { const l = makeLantern(0.18); l.position.set(0, 0.2, 0.15); a.setItem(l); },
@@ -366,7 +378,7 @@ function applyShichen(idx, instant) {
   if (idx >= 2 && idx <= 9) api.vendorsTo(0, instant); // the night market and dinner hours too
   for (const a of api.free) a.goHome(instant);
   updateCaption(idx);
-  setRunners(idx >= 1 && idx <= 10);
+  setRunners(idx >= 1 && idx <= 10, instant);
   if (!intro.on) follow(idx);
 }
 
@@ -535,10 +547,20 @@ function updateCaption(idx) {
     cap.spots.appendChild(b);
   });
 }
+// changing hour by hand (or a new day starting): the town fades through dusk-dark with the hour's name,
+// changes behind the veil, then comes back. Always forwards round the clock.
+const veilEl = document.getElementById('veil');
+function turnTo(i) {
+  let to = i + 0.5; if (to <= state.dayPos) to += 12;
+  state.jump = { from: state.dayPos, to, t: 0, i, applied: false };
+  const S = SHICHEN[i];
+  veilEl.querySelector('b').textContent = LANG.en ? S.py : `${S.zhi}时`;
+  veilEl.querySelector('span').textContent = LANG.en ? S.titleEn : S.title;
+  veilEl.classList.add('on');
+}
 function jumpTo(i) {
   state.auto = false; syncAuto();
-  state.jump = { from: state.dayPos, to: i + 0.5, t: 0 };
-  applyShichen(i, true);
+  turnTo(i);
 }
 const autoBtn = document.getElementById('auto');
 function syncAuto() { autoBtn.querySelector('span').textContent = state.auto ? '❚❚' : '▶'; autoBtn.title = UI[LANG.en ? 'en' : 'zh'][state.auto ? 'pause' : 'play']; }
@@ -622,9 +644,9 @@ addEventListener('keydown', (e) => {
 
 // ---------- loop ----------
 const params = new URLSearchParams(location.search);
-const intro = { on: !params.has('still') && !params.has('nointro') && !params.has('t'), t: 0, dur: 11 };
+const intro = { on: !params.has('still') && !params.has('nointro') && !params.has('t'), t: 0, dur: 13 };
 const startIdx = params.has('t') ? (+params.get('t') % 12) : intro.on ? 0 : 2;
-state.dayPos = intro.on ? 1.0 : startIdx + 0.5;
+state.dayPos = intro.on ? 1.3 : startIdx + 0.5;
 applyShichen(startIdx, true);
 if (params.has('still') || intro.on) { state.auto = false; syncAuto(); }
 if (intro.on) document.body.classList.add('intro');
@@ -661,7 +683,7 @@ function runIntro(rawDt) {
   const k = introAt(e);
   placeCam(k.tg, k.az, k.polar, k.d);
   // dawn breaks while we fly in
-  state.dayPos = 1.0 + 1.5 * ease(Math.min(1, u * 1.1));
+  state.dayPos = 1.3 + 1.2 * (0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, u * 1.05))); // a slow, soft dawn
   const idx = Math.floor(state.dayPos);
   if (idx !== state.idx) applyShichen(idx, false);
   document.body.classList.toggle('titled', intro.t > 1.4 && intro.t < 6.4);
@@ -682,16 +704,17 @@ function frame() {
   controls.enabled = !intro.on;
   if (intro.on) runIntro(rawDt);
   else if (state.jump) {
-    const j = state.jump; j.t = Math.min(1, j.t + rawDt / 1.4);
-    const e = j.t < 0.5 ? 2 * j.t * j.t : 1 - Math.pow(-2 * j.t + 2, 2) / 2;
-    state.dayPos = j.from + (j.to - j.from) * e;
+    const j = state.jump; j.t = Math.min(1, j.t + rawDt / 3.4);
+    if (!j.applied && j.t > 0.3) { j.applied = true; applyShichen(j.i, true); }
+    if (j.applied && j.t > 0.5) veilEl.classList.remove('on');
+    const u = THREE.MathUtils.clamp((j.t - 0.15) / 0.5, 0, 1), e = u * u * (3 - 2 * u); // the sky turns mostly while veiled
+    state.dayPos = (j.from + (j.to - j.from) * e) % 12;
     if (j.t >= 1) state.jump = null;
   } else if (state.auto) {
     state.dayPos += rawDt / state.secPerShichen;
     if ((playing || gmaBusy || (state.idx === 5 && parade.active && !parade.home)) && state.dayPos > state.idx + 0.97) state.dayPos = state.idx + 0.97; // let a little scene finish, and Grandma get home with what she carries
-    if (state.dayPos >= 12) state.dayPos -= 12;
-    const idx = Math.floor(state.dayPos);
-    if (idx !== state.idx) applyShichen(idx, false);
+    if (state.dayPos >= 12) { state.dayPos = 11.999; turnTo(0); } // a new day: through the veil, not a sudden reset
+    else { const idx = Math.floor(state.dayPos); if (idx !== state.idx) applyShichen(idx, false); }
   }
   const hour = hourOf(state.dayPos);
   light(hour);
@@ -722,7 +745,7 @@ function frame() {
   for (const a of agents) a.update(dt);
   for (const a of runners) a.update(dt);
   if (game.ready) { gma.update(dt); if (lad.g.visible) lad.update(dt); }
-  separate(crowd, obstacles(), dt);
+  separate(crowd, obstacles(), dt, WALLS);
   pw.userData.hub.rotation.z -= dt * 9;
   updateCalls(dt, state.idx);
   if (game.ready) vendorBreaks(dt);
@@ -783,7 +806,9 @@ function gameEnter(idx) {
   town.L1.couplets.visible = idx >= 1 && (!!game.done.couplet || idx >= 3);
   if (idx === 0) game.placed = [false, false];
   gmaTrees(idx);
-  if (state.jump || idx !== 4) { lad.setItem(null); lad.hide(); }
+  // the lad minds the mandarin stall beside his boss all market day, and walks home after
+  if (idx >= 2 && idx <= 9) { if (state.jump || !lad.g.visible) { lad.setItem(null); lad.goTo(ladSpot, mandStall0.front, !!state.jump); } }
+  else if (lad.g.visible) { if (state.jump) lad.hide(); else lad.goHome(false); }
   if (myLotus) myLotus.g.visible = idx >= 9 && idx <= 11 && !!game.done.lotus;
   if (!intro.on) gmaGo(idx, !gma.g.visible || state.jump || (idx - gmaIdx + 12) % 12 !== 1);
   gmaIdx = idx;
@@ -898,7 +923,8 @@ gma.fig = gmaFig; gma.g = gmaFig.g; gma.g.visible = false; gma.isGma = true;
 gma.oldColor = gmaFig.bodyMat.color.clone(); gma.newColor = gma.oldColor.clone();
 gma.g.userData.talk = null; gma.calm = true; scene.add(gma.g); crowd.push(gma);
 // the mandarin seller's lad: helps carry her second pot home in 巳
-const lad = new Agent({ door: V(), route: [], residents: [] }, true);
+const ladStall = town.stalls.find((s) => s.kind === 'mandarin');
+const lad = new Agent(homes.slice().sort((a, b) => a.door.distanceTo(ladStall.stand) - b.door.distanceTo(ladStall.stand))[0], true);
 lad.fig.bodyMat.color.set(0x3f6a8a); lad.speed = 1.7; lad.g.userData.talk = null; scene.add(lad.g); crowd.push(lad);
 const gmaHead = () => gma.pos.clone().add(V(0, 2.05, 0));
 const gsay = (pair, dur) => says.say(gmaHead, L(pair), { who: who('gma'), key: 'gma', dur });
@@ -906,6 +932,7 @@ const L1 = town.L1;
 const doorG = L1.group.localToWorld(L1.doorLocal.clone().add(V(0, 0, -2.3))); // her front door, on the ground
 const mandStall0 = town.stalls.find((s) => s.kind === 'mandarin');
 const mDir = mandStall0.front.clone().sub(mandStall0.stand);
+const ladSpot = mandStall0.stand.clone().addScaledVector(V(mDir.z, 0, -mDir.x).normalize(), 1.2); // beside the seller, behind the counter
 const mSpot = mandStall0.front.clone().addScaledVector(mDir.clone().normalize(), 0.7).add(V(mDir.z, 0, -mDir.x).normalize().multiplyScalar(-1.0)); // well in front of the display trees
 const shoreDir = V(Math.cos(shoreA), 0, Math.sin(shoreA)), shoreEdge = V(DISC.x, 0, DISC.z).addScaledVector(shoreDir, rimR(shoreA) - 0.9);
 const altar = town.hall.offeringPos, table = town.courtyard.center, tubC = town.tub.pos;
@@ -1000,9 +1027,10 @@ const SCENES = {
       [5.4, () => { gma.anim = 'cheer'; gsay(['就要这对，大吉大利呀！', 'This pair then. Great luck!']); music.chime(); sparks.burst(mid.x, 2.6, mid.z, 0xffa030, 80, 4); game.done.tree = true; }],
       [7.3, () => { gma.anim = null; gma.setItem(potInHand()); gsay(['多谢老板，抬回家咯', 'Thank you! Off home with it'], 1.9);
         if (seller) { seller.talkT = 1.6; says.say(sellerHead, L(['阿弟，帮阿嬷搬一盆！', 'Lad, carry one for her!']), { who: who('seller'), key: 'seller', dur: 1.8 }); }
-        // the lad comes out from behind the stall with the second pot
-        lad.home.door.copy(s.stand.clone().addScaledVector(lat, 1.2)); lad.reset(); lad.g.visible = false; lad.mode = 'hidden';
-        lad.goTo(meet.clone().addScaledVector(lat, 1.0), gma.pos.clone(), false, null); lad.setItem(potInHand(true)); }],
+        // the lad lifts the second pot and comes round the counter with it
+        lad.reset(); lad.setItem(potInHand(true)); lad.speed = 1.8;
+        lad.path = [s.stand.clone().addScaledVector(lat, 2.6), s.front.clone().addScaledVector(lat, 2.6), meet.clone().addScaledVector(lat, 1.0)]; lad.mode = 'go';
+        lad.onArrive = (x) => { x.look = gma.pos.clone(); }; }],
       // they carry them home together and set one down on each side of her door
       [8.7, () => { gmaBusy = true; gma.speed = 1.6; lad.speed = 1.6;
         const out = L1.group.localToWorld(L1.doorLocal.clone()).sub(doorG).setY(0).normalize();
@@ -1011,10 +1039,12 @@ const SCENES = {
         let left = 2;
         const setDown = (a, i) => { a.setItem(null); game.placed[i] = true; L1.doorTrees[i].visible = true; pop(L1.doorTrees[i], 0, 0.7); music.chime();
           if (--left === 0) { gmaBusy = false; gma.goTo(atDoor[0], doorG, false, (x) => { x.look = doorG; }); gsay(['一边一盆，大吉大利！', 'One on each side: great luck!'], 2.2); } };
-        gma.goTo(trees[mine].clone().addScaledVector(out, 1.15), trees[mine], false, (x) => setDown(x, mine));
-        lad.goTo(trees[1 - mine].clone().addScaledVector(out, 1.15), trees[1 - mine], false, (x) => { setDown(x, 1 - mine);
+        // in through the courtyard gate, up to the door, and set it down beside the door
+        const by = (i) => trees[i].clone().lerp(V(doorG.x, 0, trees[i].z), 0.5).addScaledVector(out, 0.75);
+        gma.goTo(by(mine), trees[mine], false, (x) => setDown(x, mine));
+        lad.goTo(by(1 - mine), trees[1 - mine], false, (x) => { setDown(x, 1 - mine);
           lad.talkT = 1.6; says.say(() => lad.pos.clone().add(V(0, 1.55, 0)), L(['阿嬷新年好！', 'Happy New Year, Grandma!']), { amb: true, key: lad, dur: 1.6 });
-          setTimeout(() => lad.goTo(s.stand.clone().addScaledVector(lat, 1.2), null, false, (y) => y.hide()), 1600); });
+          setTimeout(() => lad.goTo(s.front.clone().addScaledVector(lat, 2.6), null, false, (y) => { y.path = [s.stand.clone().addScaledVector(lat, 2.6), ladSpot.clone()]; y.mode = 'go'; y.onArrive = (z) => { z.look = s.front.clone(); }; }), 1600); });
         if (seller) walk([round[1], round[0], s.stand], (x) => { x.look = s.front; x.anim = 'vend'; }); }],
       [9.3, null],
     ];
@@ -1166,24 +1196,8 @@ function gameFrame(dt) {
   const tk0 = TASKS[state.idx], lionOk = () => parade.active && parade.s + 6 < lionNear.s - parade.speed * 4.4 - 1;
   if (tk0 && tk0.id === 'lion' && hintState === 'show' && !lionOk()) { hintState = 'off'; hintEl.className = ''; }
   if (hintState === 'wait' && !intro.on && !howtoOn && !state.jump && !playing && (!tk0 || tk0.id !== 'lion' || lionOk())) { hintT += dt; if (hintT > SHOW_AFTER && gmaArrived) { hintState = 'show'; hintEl.className = 'show'; renderHint(); } }
-  const tk = TASKS[state.idx];
+  // the tag sits small at the bottom of the screen; tapping it takes the camera there
   const r = renderer.domElement.getBoundingClientRect();
-  if (tk && hintState === 'show') {
-    proj.copy(tk.pos).project(camera);
-    // off screen: keep the tag at the nearest edge so it can still be found
-    let x = (proj.x * 0.5 + 0.5) * r.width, y = (-proj.y * 0.5 + 0.5) * r.height;
-    if (proj.z > 1) { x = r.width - x; y = r.height - 100; }
-    const cx = THREE.MathUtils.clamp(x, 80, r.width - 80), cy = THREE.MathUtils.clamp(y, 110, r.height - 110);
-    hintEl.style.left = `${cx + r.left}px`; hintEl.style.top = `${cy + r.top}px`;
-    const edge = cx !== x || cy !== y;
-    hintEl.classList.toggle('edge', edge);
-    if (edge) { // point from the tag towards the spot
-      const ang = Math.atan2(y - cy, x - cx);
-      arwEl.style.transform = `rotate(${ang}rad)`;
-      const tag = hintEl.firstElementChild, hw = tag.offsetWidth / 2, hh = tag.offsetHeight / 2;
-      arwEl.style.setProperty('--off', `${Math.min(hw / Math.max(1e-3, Math.abs(Math.cos(ang))), hh / Math.max(1e-3, Math.abs(Math.sin(ang)))) + 5}px`);
-    }
-  }
   // a little scene in progress
   if (playing) {
     if (state.idx !== playing.idx) endScene(false);
@@ -1243,14 +1257,13 @@ howtoEl.querySelector('button').onclick = () => { howtoOn = false; howtoEl.class
 const coachEl = document.getElementById('coach'), ringEl = coachEl.querySelector('.ring'), bubEl = coachEl.querySelector('.bub');
 let coach = 0, coachShown = '';
 const COACH = {
-  zh: [['点一点街上的人和东西，听听他们在说什么。先试试点阿嬷吧', ''], ['这是时辰钟，一个时辰 30 秒，指针会自己走。平时点它能跳到别的时辰，引导里先不能调', '知道了'], ['阿嬷要贴春联啦！点这个标签，一起帮她', '']],
-  en: [['Tap people and things on the street to hear what they say. Try Grandma first', ''], ['This is the hour dial: each hour lasts 30s and the hand moves by itself. Tap it to jump to another hour (not during the guide)', 'Got it'], ["Grandma's about to hang the couplets! Tap this tag to help her", '']],
+  zh: [['随便点一个路人，听听他在说什么', ''], ['这是时辰钟，一个时辰 30 秒，指针会自己走。平时点它能跳到别的时辰，引导里先不能调', '知道了'], ['这是阿嬷要做的事。点一下，镜头就带你过去帮她', '']],
+  en: [['Tap anyone on the street to hear what they say', ''], ['This is the hour dial: each hour lasts 30s and the hand moves by itself. Tap it to jump to another hour (not during the guide)', 'Got it'], ["This is what Grandma's up to. Tap it and the camera takes you there to help", '']],
 };
 function coachGo(n) {
   coach = n; howtoOn = n === 1 || n === 2; coachShown = '';
   coachEl.className = n ? `show s${n}` : ''; document.body.classList.toggle('coaching', !!n);
   if (n) { state.auto = false; syncAuto(); }
-  if (n === 1) focus(gma.pos.clone(), 4.5, 1.6);
   if (n === 3) { hintState = 'show'; hintEl.className = 'show'; renderHint(); }
 }
 function coachTapped() { if (coach === 1) setTimeout(() => coach === 1 && coachGo(2), 1600); }
@@ -1264,14 +1277,16 @@ function coachFrame(r) {
     bubEl.querySelector('.n').textContent = `${coach} / 3`; bubEl.querySelector('p').textContent = tx;
     const b = bubEl.querySelector('button'); b.textContent = btn; b.style.display = btn ? '' : 'none';
   }
-  let x, y, above = true;
-  if (coach === 1) { proj.copy(gma.pos).setY(1.0).project(camera); x = (proj.x * 0.5 + 0.5) * r.width + r.left; y = (-proj.y * 0.5 + 0.5) * r.height + r.top; }
-  else if (coach === 2) { const b = nowBtn.getBoundingClientRect(); x = b.left + b.width / 2; y = b.top + b.height / 2; }
-  else { x = parseFloat(hintEl.style.left) || 0; y = parseFloat(hintEl.style.top) || 0; above = false; }
+  // 1: a small tip up top over the whole town; 2: the dial; 3: Grandma's task at the bottom
+  let x = innerWidth / 2, y = 0;
+  const b = (coach === 2 ? nowBtn : hintEl.querySelector('.tag')).getBoundingClientRect();
+  if (coach !== 1) { x = b.left + b.width / 2; y = b.top + b.height / 2; }
   ringEl.style.left = `${x}px`; ringEl.style.top = `${y}px`;
+  if (coach === 3) { ringEl.style.width = `${b.width + 16}px`; ringEl.style.height = `${b.height + 16}px`; ringEl.style.margin = `${-(b.height + 16) / 2}px 0 0 ${-(b.width + 16) / 2}px`; }
+  else ringEl.style.width = ringEl.style.height = ringEl.style.margin = '';
   const w = bubEl.offsetWidth, h = bubEl.offsetHeight;
   const bx = THREE.MathUtils.clamp(x - w / 2, 12, innerWidth - w - 12);
-  const by = THREE.MathUtils.clamp(above ? y - 44 - h : y + 16, 12, innerHeight - h - 12);
+  const by = coach === 1 ? 74 : THREE.MathUtils.clamp(y - 40 - h, 12, innerHeight - h - 12);
   bubEl.style.left = `${bx}px`; bubEl.style.top = `${by}px`;
 }
 
@@ -1322,4 +1337,4 @@ if (state.idx >= 0) gameEnter(state.idx);
 
 setLang(LANG.en, false);
 frame();
-window.__town = { coachGo, coachInfo: () => coach, lad, hintInfo: () => ({ hintState, hintT, playT: playing && playing.t, howtoOn }), startScene, showHowto, TASKS, vendors, mandStall0, gma, gmaInfo: () => ({ pos: gma.pos, mode: gma.mode, path: gma.path.length, arrived: gmaArrived, vis: gma.g.visible }), game, state, jumpTo, agents, town, camera, controls, intro, focus, fest, runners, parade };
+window.__town = { navNodes, WALLS, coachGo, coachInfo: () => coach, lad, hintInfo: () => ({ hintState, hintT, playT: playing && playing.t, howtoOn }), startScene, showHowto, TASKS, vendors, mandStall0, gma, gmaInfo: () => ({ pos: gma.pos, mode: gma.mode, path: gma.path.length, arrived: gmaArrived, vis: gma.g.visible }), game, state, jumpTo, agents, town, camera, controls, intro, focus, fest, runners, parade };
