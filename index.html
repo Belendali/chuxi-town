@@ -143,6 +143,21 @@
   #hint.edge .arw { opacity: 1; }
   @keyframes arwNudge { 50% { transform: translateX(calc(var(--off, 60px) + 6px)); } }
   /* how to play: once, when the fly-in ends */
+  #coach { position: fixed; inset: 0; z-index: 10; pointer-events: none; opacity: 0; transition: opacity .35s; }
+  #coach.show { opacity: 1; }
+  #coach .ring { position: fixed; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%; border: 3px solid #fbeee0; box-shadow: 0 0 0 2px var(--red), 0 0 14px rgba(214, 58, 47, .6); box-sizing: border-box; }
+  #coach .ring::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 2px solid var(--red); animation: coachPing 1.6s ease-out infinite; }
+  #coach.s3 .ring { display: none; }
+  #coach .bub { position: fixed; left: 0; top: 0; width: min(260px, calc(100vw - 24px)); box-sizing: border-box; padding: 12px 14px; border-radius: 8px; background: #f3ece0; color: #2b2422;
+    box-shadow: 0 8px 26px rgba(20, 18, 40, .28); pointer-events: auto; }
+  #coach .n { display: block; margin-bottom: 5px; color: var(--red); font: 12px/1 "Noto Serif SC", serif; letter-spacing: .12em; }
+  #coach p { margin: 0; font: 14px/1.55 "Noto Serif SC", serif; }
+  #coach button { margin-top: 10px; border: 0; border-radius: 999px; padding: 7px 16px; background: var(--red); color: #fbeee0; font: 13px/1 "Noto Serif SC", serif; cursor: pointer; }
+  @keyframes coachPing { 0% { transform: scale(.7); opacity: 1; } 100% { transform: scale(1.35); opacity: 0; } }
+  body.coaching #now, body.coaching #hours button { cursor: not-allowed; }
+  body.coaching #hours button { opacity: .45; }
+  #sundial.locked { animation: dialNo .4s ease; }
+  @keyframes dialNo { 20%, 60% { translate: -5px 0; } 40%, 80% { translate: 5px 0; } }
   #howto { position: fixed; inset: 0; z-index: 11; display: grid; place-items: center; background: rgba(20, 18, 40, .28); opacity: 0; pointer-events: none; transition: opacity .4s; }
   #howto.show { opacity: 1; pointer-events: auto; }
   #howto .card { width: min(340px, calc(100vw - 40px)); background: #f3ece0; color: #2b2422; border-radius: 8px; padding: 20px 20px 16px;
@@ -231,7 +246,7 @@
   }
 </style>
 <script>
-  window.__V = '2026-12-03s';
+  window.__V = '2026-12-03t';
   (function () {
     const mods = ['main', 'town', 'people', 'fx', 'parade', 'shichen', 'landscape', 'paint', 'lanterns', 'music', 'talk'];
     const imports = {
@@ -281,6 +296,7 @@
 
 <div id="says"></div>
 <div id="hint"><button class="tag"><span class="ic"></span><span class="lb"></span></button><i class="stem"></i><i class="arw"></i></div>
+<div id="coach"><i class="ring"></i><div class="bub"><b class="n"></b><p></p><button></button></div></div>
 <div id="howto"><div class="card"><h3></h3><ul></ul><button></button></div></div>
 <div id="postcard"><div class="pc">
   <img alt="" />
@@ -309,6 +325,6 @@
   addEventListener('error', (e) => { document.getElementById('err').textContent += (e.message || e) + '\n'; });
   addEventListener('unhandledrejection', (e) => { document.getElementById('err').textContent += (e.reason && e.reason.stack || e.reason) + '\n'; });
 </script>
-<script type="module" src="./src/main.js?v=2026-12-03s"></script>
+<script type="module" src="./src/main.js?v=2026-12-03t"></script>
 </body>
 </html>

@@ -83,7 +83,7 @@ scene.add(makeTerrace(), makeLake(), makeMountains(HOME.az));
 const clouds = makeClouds(); scene.add(clouds.group);
 const town = buildTown(scene);
 const fest = buildFestival(scene);
-const sparks = new Sparks(scene);
+const sparks = new Sparks(scene, 14000);
 const smoke = new Smoke(scene);
 const scraps = new Scraps(scene, V(7.5, 0, -1));
 const parade = new Parade(scene);
@@ -166,6 +166,7 @@ function obstacles() {
   if (fest.fish.group.visible) fest.bearers.forEach((b) => add(b.g.position, 0.34));
   for (const t of POTS) if (t.o.visible && t.o.parent.visible) add(t.p, t.r);
   for (const [x, z] of [[-5.2, 8.2], [5.6, 8.1]]) obs.push({ x, z, r: 1.1 }); // rabbit lanterns
+  if (town.tub.group.visible) add(town.tub.pos, 1.35); // nobody steps into the mandarin water
   if (town.hall.offering.visible) for (const dx of [-1.3, -0.45, 0.45, 1.3]) add(V(town.hall.offeringPos.x + dx, 0, town.hall.offeringPos.z), 0.85);
   return obs;
 }
@@ -266,7 +267,7 @@ const doorTrees = homes.flatMap((h) => h.doorTrees);
 function setDoorTrees(n) {
   doorTreeCount = Math.min(n, doorTrees.length); doorTrees.forEach((t, i) => (t.visible = i < doorTreeCount));
   // grandma's trees wait for the player through 巳; after that the family has bought them anyway
-  if (game.ready) town.L1.doorTrees.forEach((t) => (t.visible = state.idx >= 3 && (!!game.done.tree || state.idx >= 4)));
+  if (game.ready) gmaTrees(state.idx);
 }
 function stallTreesLeft(fraction) {
   town.stalls.forEach((s) => s.trees.forEach((t, i) => (t.visible = s.items[0].visible && i / s.trees.length < fraction)));
@@ -323,7 +324,8 @@ const api = {
 // dayPos runs 0..12 through the shichen in the order of the day: 寅 … 丑.
 const state = { dayPos: 0.3, idx: -1, auto: true, jump: null, secPerShichen: 30 };
 // 帮阿嬷过年: one small task in some shichen (filled in further down)
-const game = { ready: false, done: {}, skipped: {}, fired: false };
+const game = { ready: false, done: {}, skipped: {}, fired: false, placed: [false, false] };
+function gmaTrees(idx) { town.L1.doorTrees.forEach((t, i) => (t.visible = idx >= 3 && (game.placed[i] || idx >= 4))); }
 const START_HOURS = SHICHEN.map((s) => s.start);
 const hourOf = (dp) => (3 + dp * 2) % 24;
 
@@ -500,11 +502,14 @@ const hourBtns = SHICHEN.map((s, i) => {
   b.style.setProperty('--x', `${(Math.sin(a) * R).toFixed(1)}px`);
   b.style.setProperty('--y', `${(-Math.cos(a) * R).toFixed(1)}px`);
   b.style.setProperty('--i', i);
-  b.onclick = (e) => { e.stopPropagation(); jumpTo(i); dialEl.classList.remove('open'); };
+  b.onclick = (e) => { e.stopPropagation(); if (coach) return nowBtn.onclick(); jumpTo(i); dialEl.classList.remove('open'); };
   hoursEl.appendChild(b);
   return b;
 });
-nowBtn.onclick = () => dialEl.classList.toggle('open');
+nowBtn.onclick = () => {
+  if (coach) { dialEl.classList.remove('locked'); void dialEl.offsetWidth; dialEl.classList.add('locked'); return; } // not during the guide
+  dialEl.classList.toggle('open');
+};
 const prog = { style: {} };
 const cap = {
   box: document.getElementById('cap'), time: document.getElementById('c-time'), title: document.getElementById('c-title'),
@@ -665,7 +670,7 @@ function runIntro(rawDt) {
     document.body.classList.remove('intro', 'titled');
     state.auto = true; syncAuto();
     if (game.ready) gameEnter(state.idx);
-    showHowto();
+    coachGo(1);
   }
 }
 
@@ -716,7 +721,7 @@ function frame() {
 
   for (const a of agents) a.update(dt);
   for (const a of runners) a.update(dt);
-  if (game.ready) gma.update(dt);
+  if (game.ready) { gma.update(dt); if (lad.g.visible) lad.update(dt); }
   separate(crowd, obstacles(), dt);
   pw.userData.hub.rotation.z -= dt * 9;
   updateCalls(dt, state.idx);
@@ -776,7 +781,9 @@ function renderHint() {
 function gameEnter(idx) {
   if (idx === 0) game.done = {}; // a new day
   town.L1.couplets.visible = idx >= 1 && (!!game.done.couplet || idx >= 3);
-  town.L1.doorTrees.forEach((t) => (t.visible = idx >= 3 && (!!game.done.tree || idx >= 4)));
+  if (idx === 0) game.placed = [false, false];
+  gmaTrees(idx);
+  if (state.jump || idx !== 4) { lad.setItem(null); lad.hide(); }
   if (myLotus) myLotus.g.visible = idx >= 9 && idx <= 11 && !!game.done.lotus;
   if (!intro.on) gmaGo(idx, !gma.g.visible || state.jump || (idx - gmaIdx + 12) % 12 !== 1);
   gmaIdx = idx;
@@ -789,6 +796,7 @@ hintEl.onclick = (e) => {
   e.stopPropagation();
   const tk = TASKS[state.idx]; if (!tk || hintState !== 'show') return;
   hintState = 'off'; hintEl.className = '';
+  if (coach) { coachGo(0); state.auto = true; syncAuto(); }
   startScene(tk);
 };
 
@@ -865,13 +873,13 @@ const NOTES_DANCE = [['舞狮：狮头一点，好运到家', 'Lion dance: one n
 function tapTalk(cx, cy) {
   const r = renderer.domElement.getBoundingClientRect();
   const a = personAt(cx, cy, r);
-  if (a) return talkPerson(a);
+  if (a) { talkPerson(a); return coachTapped(); }
   ray.setFromCamera(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), camera);
   for (const h of ray.intersectObjects(scene.children, true)) {
     const o = h.object;
     if (o.isPoints || o.isSprite || o.isLine || (o.material?.transparent && !o.material.depthWrite) || !visibleChain(o)) continue; // mist, glows
     const t = taggedOf(o);
-    if (t) return talkThing(t, h);
+    if (t) { talkThing(t, h); return coachTapped(); }
     break; // something untagged is in front
   }
 }
@@ -889,6 +897,9 @@ const gma = new Agent(town.L1, false);
 gma.fig = gmaFig; gma.g = gmaFig.g; gma.g.visible = false; gma.isGma = true;
 gma.oldColor = gmaFig.bodyMat.color.clone(); gma.newColor = gma.oldColor.clone();
 gma.g.userData.talk = null; gma.calm = true; scene.add(gma.g); crowd.push(gma);
+// the mandarin seller's lad: helps carry her second pot home in 巳
+const lad = new Agent({ door: V(), route: [], residents: [] }, true);
+lad.fig.bodyMat.color.set(0x3f6a8a); lad.speed = 1.7; lad.g.userData.talk = null; scene.add(lad.g); crowd.push(lad);
 const gmaHead = () => gma.pos.clone().add(V(0, 2.05, 0));
 const gsay = (pair, dur) => says.say(gmaHead, L(pair), { who: who('gma'), key: 'gma', dur });
 const L1 = town.L1;
@@ -911,7 +922,7 @@ const ROUTE = [
   [mSpot, mandStall0.stand, 'browse'], // 巳 mandarin trees
   [altar.clone().add(V(0.8, 0, 1.85)), altar, null], // 午 incense (the family elder bows on the other side)
   [lionSpot, lionNear.p, null], // 未 by the roadside, waiting for the lion
-  [tubC.clone().add(V(-0.65, 0, -1.8)), tubC, null], // 申 at the mandarin-water tub
+  [tubC.clone().add(V(-0.2, 0, 1.95)), tubC, null], // 申 by the mandarin-water tub, on the plaza side
   atDoor, // 酉 home to cook
   [table.clone().add(V(1.68, 0, -2.49)), table, null], // 戌 dinner: standing between two stools on the far side
   [shoreEdge.clone().add(V(-0.8, 0, 0)), shoreEdge.clone().addScaledVector(shoreDir, 4), null], // 亥 lake
@@ -953,6 +964,7 @@ const envelopes = [];
 const toonRed = new THREE.MeshToonMaterial({ color: 0xd9302c }), toonGold = new THREE.MeshToonMaterial({ color: 0xf1b53c });
 const COUPLET_EN = { 吉星高照: ['Smooth sailing, year after year', 'All as you wish, higher every step', 'A lucky star shines down'] };
 
+const potInHand = (kid) => { const t = makeMandarin(0.5); t.position.set(0, kid ? -0.3 : -0.45, 0.05); return t; };
 const SCENES = {
   couplet() {
     const c = L1.couplets, [left, right, top] = c.children;
@@ -986,10 +998,23 @@ const SCENES = {
       [1.6, () => { gma.anim = 'point'; gsay(['老板，这年桔怎么卖？', 'How much for the mandarin trees?'], 1.8); }],
       [3.4, () => { gmaFace(seller ? seller.pos : s.stand); if (seller) seller.talkT = 2.8; says.say(sellerHead, L(['这对果多叶绿，挂满了！', 'This pair: loaded with fruit!']), { who: who('seller'), key: 'seller', dur: 1.9 }); }],
       [5.4, () => { gma.anim = 'cheer'; gsay(['就要这对，大吉大利呀！', 'This pair then. Great luck!']); music.chime(); sparks.burst(mid.x, 2.6, mid.z, 0xffa030, 80, 4); game.done.tree = true; }],
-      [7.3, () => { gma.anim = null; const t = makeMandarin(0.5); t.position.set(0, -0.45, 0.05); gma.setItem(t); gsay(['多谢老板，抬回家咯', 'Thank you! Off home with it'], 1.9);
-        if (seller) { seller.talkT = 1.6; } }],
-      // she carries it home herself; the pair appears by her door when she gets there. He goes back behind his counter.
-      [8.7, () => { gma.speed = 1.7; gmaBusy = true; gma.goTo(ROUTE[2][0], doorG, false, () => { gmaBusy = false; gma.setItem(null); L1.doorTrees.forEach((t, i) => { t.visible = true; pop(t, i * 0.25, 0.7); }); gma.look = doorG; });
+      [7.3, () => { gma.anim = null; gma.setItem(potInHand()); gsay(['多谢老板，抬回家咯', 'Thank you! Off home with it'], 1.9);
+        if (seller) { seller.talkT = 1.6; says.say(sellerHead, L(['阿弟，帮阿嬷搬一盆！', 'Lad, carry one for her!']), { who: who('seller'), key: 'seller', dur: 1.8 }); }
+        // the lad comes out from behind the stall with the second pot
+        lad.home.door.copy(s.stand.clone().addScaledVector(lat, 1.2)); lad.reset(); lad.g.visible = false; lad.mode = 'hidden';
+        lad.goTo(meet.clone().addScaledVector(lat, 1.0), gma.pos.clone(), false, null); lad.setItem(potInHand(true)); }],
+      // they carry them home together and set one down on each side of her door
+      [8.7, () => { gmaBusy = true; gma.speed = 1.6; lad.speed = 1.6;
+        const out = L1.group.localToWorld(L1.doorLocal.clone()).sub(doorG).setY(0).normalize();
+        const trees = L1.doorTrees.map((t) => t.getWorldPosition(V()).setY(0));
+        const mine = trees[0].distanceTo(atDoor[0]) <= trees[1].distanceTo(atDoor[0]) ? 0 : 1;
+        let left = 2;
+        const setDown = (a, i) => { a.setItem(null); game.placed[i] = true; L1.doorTrees[i].visible = true; pop(L1.doorTrees[i], 0, 0.7); music.chime();
+          if (--left === 0) { gmaBusy = false; gma.goTo(atDoor[0], doorG, false, (x) => { x.look = doorG; }); gsay(['一边一盆，大吉大利！', 'One on each side: great luck!'], 2.2); } };
+        gma.goTo(trees[mine].clone().addScaledVector(out, 1.15), trees[mine], false, (x) => setDown(x, mine));
+        lad.goTo(trees[1 - mine].clone().addScaledVector(out, 1.15), trees[1 - mine], false, (x) => { setDown(x, 1 - mine);
+          lad.talkT = 1.6; says.say(() => lad.pos.clone().add(V(0, 1.55, 0)), L(['阿嬷新年好！', 'Happy New Year, Grandma!']), { amb: true, key: lad, dur: 1.6 });
+          setTimeout(() => lad.goTo(s.stand.clone().addScaledVector(lat, 1.2), null, false, (y) => y.hide()), 1600); });
         if (seller) walk([round[1], round[0], s.stand], (x) => { x.look = s.front; x.anim = 'vend'; }); }],
       [9.3, null],
     ];
@@ -1035,7 +1060,7 @@ const SCENES = {
     if (kid) { kid.clothesDelay = 99; kid.clothesT = 0; kid.fig.bodyMat.color.copy(kid.oldColor); } // still in old clothes till the wash
     const kidHead = () => kid.pos.clone().add(V(0, 1.55, 0));
     return [
-      [0, () => shot(c.clone().lerp(gma.pos, 0.4), Math.atan2(c.x - gma.pos.x, c.z - gma.pos.z) - 0.5, 0.98, 14, 1.8, 1.0)],
+      [0, () => shot(c.clone().lerp(gma.pos, 0.4), 0.9, 0.98, 14, 1.8, 1.0)], // from the plaza side, beside her, tub in view
       [1.4, () => { gmaFace(); gsay(['来，洗橘子水，去旧迎新', 'Come, a mandarin wash: out with the old'], 1.6); }],
       [3.0, () => { gmaFace(kid ? kid.pos : c); gma.anim = 'give'; music.chime();
         for (let k = 0; k < 4; k++) setTimeout(() => { sparks.burst(c.x, 0.9, c.z, 0xcfeeff, 45, 2.6); sparks.burst(c.x, 0.9, c.z, 0xffa030, 14, 2.2); }, k * 260);
@@ -1081,18 +1106,23 @@ const SCENES = {
   },
   fire() {
     const p = ROUTE[10][0];
+    const hues = [0xffd060, 0xff4a6a, 0xff9a3a, 0xffffff, 0xff7ad0, 0x5ad0ff, 0x8aff8a];
+    const hue = () => hues[Math.floor(Math.random() * hues.length)];
     return [
-      [0, () => shot(V(0.5, 0, 0.5), -0.3, 1.22, 40, 1.8, 5)],
+      [0, () => shot(p.clone().add(V(0, 0, -1)), -0.3, 1.12, 15, 1.6, 1.4)],
       [1.3, () => { gmaFace(); gma.anim = 'point'; gsay(['子时到啦，放烟花！', 'Midnight! Light the fireworks!']); }],
-      [2.2, () => {
-        const cols = [0xffd060, 0xff4a6a, 0xff9a3a, 0xffffff, 0xff7ad0];
-        cols.forEach((c, i) => setTimeout(() => sparks.rocket(-6 + i * 3, -3 - (i % 2) * 1.5, 8.5 + (i % 3) * 1.0, c), i * 380));
-        setTimeout(() => { sparks.burst(1, 9.5, -4, 0xffd060, 380, 7); sparks.burst(1, 9.5, -4, 0xff4a6a, 200, 5); }, 2300);
-        gmaFace(V(1, 9.5, -4)); gma.anim = null;
-        game.done.fire = true; game.shotT = 3.1; game.endT = 7.5; }],
-      [4.6, () => { gmaFace(); gma.anim = 'cheer'; gsay(['新年快乐！', 'Happy New Year!']);
+      [2.6, () => { gma.anim = null; gmaFace(V(1, 9.5, -4));
+        [0xffd060, 0xff4a6a, 0xff9a3a].forEach((c, i) => setTimeout(() => sparks.rocket(-1.5 + i * 1.5, -3, 14 + i, c), i * 250));
+        // pull right back: the whole town, the sky over it filling up
+        shot(V(2, 0, -4), -0.2, 1.2, 92, 3.2, 11); game.done.fire = true; }],
+      [3.4, () => {
+        for (let k = 0; k < 40; k++) setTimeout(() => sparks.rocket(-30 + Math.random() * 60, -32 + Math.random() * 40, 16 + Math.random() * 12, hue()), k * 85);
+        // the big one: a ring of blooms right across the sky at once
+        setTimeout(() => { for (let k = 0; k < 9; k++) sparks.burst(-28 + k * 7, 23 + (k % 2) * 4, -12 + (k % 3) * 3, hue(), 240, 11); sparks.burst(2, 30, -10, 0xffd060, 420, 15); }, 3700);
+        game.shotT = 4.0; game.endT = 7.5; }],
+      [5.6, () => { gma.anim = 'cheer'; gsay(['新年快乐！', 'Happy New Year!']);
         crowd.filter((a) => a !== gma && a.g.visible && a.pos.distanceTo(p) < 9).slice(0, 3).forEach((a, i) => setTimeout(() => talkPerson(a), 300 + i * 450)); }],
-      [8.6, null],
+      [9.6, null],
     ];
   },
 };
@@ -1165,6 +1195,7 @@ function gameFrame(dt) {
       }
     }
   }
+  coachFrame(r);
   ambient(dt, r);
   says.update(dt, camera, r, intro.on);
   for (let i = tweens.length - 1; i >= 0; i--) {
@@ -1208,6 +1239,42 @@ function showHowto() {
 }
 howtoEl.querySelector('button').onclick = () => { howtoOn = false; howtoEl.classList.remove('show'); state.auto = true; syncAuto(); };
 
+// the first-time guide: three small steps, one at a time
+const coachEl = document.getElementById('coach'), ringEl = coachEl.querySelector('.ring'), bubEl = coachEl.querySelector('.bub');
+let coach = 0, coachShown = '';
+const COACH = {
+  zh: [['点一点街上的人和东西，听听他们在说什么。先试试点阿嬷吧', ''], ['这是时辰钟，一个时辰 30 秒，指针会自己走。平时点它能跳到别的时辰，引导里先不能调', '知道了'], ['阿嬷要贴春联啦！点这个标签，一起帮她', '']],
+  en: [['Tap people and things on the street to hear what they say. Try Grandma first', ''], ['This is the hour dial: each hour lasts 30s and the hand moves by itself. Tap it to jump to another hour (not during the guide)', 'Got it'], ["Grandma's about to hang the couplets! Tap this tag to help her", '']],
+};
+function coachGo(n) {
+  coach = n; howtoOn = n === 1 || n === 2; coachShown = '';
+  coachEl.className = n ? `show s${n}` : ''; document.body.classList.toggle('coaching', !!n);
+  if (n) { state.auto = false; syncAuto(); }
+  if (n === 1) focus(gma.pos.clone(), 4.5, 1.6);
+  if (n === 3) { hintState = 'show'; hintEl.className = 'show'; renderHint(); }
+}
+function coachTapped() { if (coach === 1) setTimeout(() => coach === 1 && coachGo(2), 1600); }
+bubEl.querySelector('button').onclick = (e) => { e.stopPropagation(); if (coach === 2) coachGo(3); };
+function coachFrame(r) {
+  if (!coach) return;
+  const key = coach + (LANG.en ? 'en' : 'zh');
+  if (coachShown !== key) {
+    coachShown = key;
+    const [tx, btn] = COACH[LANG.en ? 'en' : 'zh'][coach - 1];
+    bubEl.querySelector('.n').textContent = `${coach} / 3`; bubEl.querySelector('p').textContent = tx;
+    const b = bubEl.querySelector('button'); b.textContent = btn; b.style.display = btn ? '' : 'none';
+  }
+  let x, y, above = true;
+  if (coach === 1) { proj.copy(gma.pos).setY(1.0).project(camera); x = (proj.x * 0.5 + 0.5) * r.width + r.left; y = (-proj.y * 0.5 + 0.5) * r.height + r.top; }
+  else if (coach === 2) { const b = nowBtn.getBoundingClientRect(); x = b.left + b.width / 2; y = b.top + b.height / 2; }
+  else { x = parseFloat(hintEl.style.left) || 0; y = parseFloat(hintEl.style.top) || 0; above = false; }
+  ringEl.style.left = `${x}px`; ringEl.style.top = `${y}px`;
+  const w = bubEl.offsetWidth, h = bubEl.offsetHeight;
+  const bx = THREE.MathUtils.clamp(x - w / 2, 12, innerWidth - w - 12);
+  const by = THREE.MathUtils.clamp(above ? y - 44 - h : y + 16, 12, innerHeight - h - 12);
+  bubEl.style.left = `${bx}px`; bubEl.style.top = `${by}px`;
+}
+
 // the postcard, after your firework at midnight
 const pcEl = document.getElementById('postcard');
 function showPostcard() {
@@ -1223,7 +1290,7 @@ function showPostcard() {
 pcEl.querySelector('.close').onclick = () => { pcEl.classList.remove('show'); state.auto = true; syncAuto(); };
 pcEl.querySelector('.again').onclick = () => {
   pcEl.classList.remove('show');
-  game.done = {};
+  game.done = {}; game.placed = [false, false];
   if (myLotus) myLotus.g.visible = false;
   jumpTo(1); state.auto = true; syncAuto();
 };
@@ -1255,4 +1322,4 @@ if (state.idx >= 0) gameEnter(state.idx);
 
 setLang(LANG.en, false);
 frame();
-window.__town = { hintInfo: () => ({ hintState, hintT, playT: playing && playing.t, howtoOn }), startScene, showHowto, TASKS, vendors, mandStall0, gma, gmaInfo: () => ({ pos: gma.pos, mode: gma.mode, path: gma.path.length, arrived: gmaArrived, vis: gma.g.visible }), game, state, jumpTo, agents, town, camera, controls, intro, focus, fest, runners, parade };
+window.__town = { coachGo, coachInfo: () => coach, lad, hintInfo: () => ({ hintState, hintT, playT: playing && playing.t, howtoOn }), startScene, showHowto, TASKS, vendors, mandStall0, gma, gmaInfo: () => ({ pos: gma.pos, mode: gma.mode, path: gma.path.length, arrived: gmaArrived, vis: gma.g.visible }), game, state, jumpTo, agents, town, camera, controls, intro, focus, fest, runners, parade };
