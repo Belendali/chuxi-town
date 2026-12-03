@@ -793,7 +793,9 @@ const GT = {
 const gt = () => GT[LANG.en ? 'en' : 'zh'];
 const SHOW_AFTER = 5;
 
-const hintEl = document.getElementById('hint'), arwEl = hintEl.querySelector('.arw');
+const hintEl = document.getElementById('hint'), barEl = hintEl.querySelector('.bar i');
+const HINT_DUR = 15; // seconds to decide; untapped, Grandma's task just doesn't happen this time
+let hintLeft = HINT_DUR;
 let hintT = 0, hintState = 'off'; // off | wait | show
 function renderHint() {
   const tk = TASKS[state.idx]; if (!tk) return;
@@ -991,6 +993,19 @@ const envelopes = [];
 const toonRed = new THREE.MeshToonMaterial({ color: 0xd9302c }), toonGold = new THREE.MeshToonMaterial({ color: 0xf1b53c });
 const COUPLET_EN = { 吉星高照: ['Smooth sailing, year after year', 'All as you wish, higher every step', 'A lucky star shines down'] };
 
+// the greens on their pole, gripped in her right hand and kept upright whatever the arm does
+let heldQing = null;
+const qTmp = new THREE.Quaternion();
+function holdQing(q) {
+  if (heldQing) heldQing.parent?.remove(heldQing);
+  heldQing = q;
+  if (q) { q.position.set(0, -0.36, 0.02); gma.fig.arms[1].userData.elbow.add(q); }
+}
+function keepQingUp() {
+  if (!heldQing) return;
+  heldQing.parent.updateWorldMatrix(true, false); heldQing.parent.getWorldQuaternion(qTmp);
+  heldQing.quaternion.copy(qTmp.invert()).multiply(gma.g.quaternion);
+}
 const potInHand = (kid) => { const t = makeMandarin(0.5); t.position.set(0, kid ? -0.3 : -0.45, 0.05); return t; };
 const SCENES = {
   couplet() {
@@ -1073,10 +1088,10 @@ const SCENES = {
     const env = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.26, 0.03), toonRed); env.position.set(0, 0.86, 0.05); qing.add(env);
     return [
       [0, () => { parade.s = Math.max(parade.s, lionNear.s - 6 - parade.speed * arrive); // the lion is a few seconds up the road
-        shot(P.clone().lerp(q, 0.5), -0.62, 1.1, 12, 1.8, 1.4); /* clear of the lantern-string poles */ gmaFace(); gma.setItem(qing); gma.anim = 'point'; }],
+        shot(P.clone().lerp(q, 0.5), 0.75, 1.1, 10, 1.8, 1.4); /* from her side of the road: she's in front, the lion passes behind, clear of the rabbit lanterns */ gmaFace(); holdQing(qing); gma.anim = 'point'; }],
       [1.5, () => { gsay(['醒狮来咯，挂个青给它采！', 'Here comes the lion: hold up the greens!'], 2.4); }],
-      [3.0, () => { gma.speed = 1.3; gma.goTo(P.clone().addScaledVector(toward, 1.0), q, false, (x) => (x.anim = 'paste')); }],
-      [arrive, () => { gma.setItem(null); gma.anim = null; const h = parade.lion.head.getWorldPosition(V());
+      [3.0, () => { gma.speed = 1.3; gma.goTo(P.clone().addScaledVector(toward, 1.0), q, false, (x) => (x.anim = 'point')); }],
+      [arrive, () => { holdQing(null); gma.anim = null; const h = parade.lion.head.getWorldPosition(V());
         sparks.burst(h.x, h.y + 0.4, h.z, 0xffd060, 90, 3.5); sparks.burst(h.x, h.y + 0.4, h.z, 0xff4a4a, 40, 2.5); music.chime(); game.done.lion = true;
         says.say(() => parade.lionPos.clone().add(V(0, 3.2, 0)), L(['采青啦！', 'Greens taken!']), { amb: true, dur: 1.8 }); }],
       [5.8, () => { gmaFace(); gma.anim = 'cheer'; gsay(['狮子采青，年年好彩头！', 'The lion took the greens: luck all year!']); }],
@@ -1162,6 +1177,7 @@ function startScene(tk) {
   playing = { tk, idx: state.idx, t: 0, steps: SCENES[tk.id](), i: 0 };
 }
 function endScene(back) {
+  if (!back) holdQing(null);
   playing = null;
   if (!back) { // the hour moved on mid-scene: put things back as they were
     tweens.length = 0;
@@ -1195,7 +1211,13 @@ function gameFrame(dt) {
   // tag: wait a few seconds into the shichen, then show it over its spot
   const tk0 = TASKS[state.idx], lionOk = () => parade.active && parade.s + 6 < lionNear.s - parade.speed * 4.4 - 1;
   if (tk0 && tk0.id === 'lion' && hintState === 'show' && !lionOk()) { hintState = 'off'; hintEl.className = ''; }
-  if (hintState === 'wait' && !intro.on && !howtoOn && !state.jump && !playing && (!tk0 || tk0.id !== 'lion' || lionOk())) { hintT += dt; if (hintT > SHOW_AFTER && gmaArrived) { hintState = 'show'; hintEl.className = 'show'; renderHint(); } }
+  if (hintState === 'wait' && !intro.on && !howtoOn && !state.jump && !playing && (!tk0 || tk0.id !== 'lion' || lionOk())) { hintT += dt; if (hintT > SHOW_AFTER && gmaArrived) { hintState = 'show'; hintEl.className = 'show'; hintLeft = HINT_DUR; renderHint(); } }
+  if (hintState === 'show' && !coach && !playing && !state.jump) {
+    hintLeft -= dt; hintEl.classList.toggle('low', hintLeft < HINT_DUR * 0.3);
+    if (hintLeft <= 0) { const tk = TASKS[state.idx]; if (tk) game.skipped[tk.id] = true; hintState = 'off'; hintEl.className = ''; }
+  }
+  barEl.style.transform = `scaleX(${Math.max(0, hintLeft / HINT_DUR)})`;
+  document.body.classList.toggle('tasking', hintState === 'show');
   // the tag sits small at the bottom of the screen; tapping it takes the camera there
   const r = renderer.domElement.getBoundingClientRect();
   // a little scene in progress
@@ -1209,7 +1231,7 @@ function gameFrame(dt) {
       }
     }
   }
-  coachFrame(r);
+  coachFrame(r); keepQingUp();
   ambient(dt, r);
   says.update(dt, camera, r, intro.on);
   for (let i = tweens.length - 1; i >= 0; i--) {
@@ -1264,7 +1286,7 @@ function coachGo(n) {
   coach = n; howtoOn = n === 1 || n === 2; coachShown = '';
   coachEl.className = n ? `show s${n}` : ''; document.body.classList.toggle('coaching', !!n);
   if (n) { state.auto = false; syncAuto(); }
-  if (n === 3) { hintState = 'show'; hintEl.className = 'show'; renderHint(); }
+  if (n === 3) { hintState = 'show'; hintEl.className = 'show'; hintLeft = HINT_DUR; renderHint(); }
 }
 function coachTapped() { if (coach === 1) setTimeout(() => coach === 1 && coachGo(2), 1600); }
 bubEl.querySelector('button').onclick = (e) => { e.stopPropagation(); if (coach === 2) coachGo(3); };

@@ -115,19 +115,24 @@
   #music.off { opacity: .55; }
   #music.off::after { content: ""; position: absolute; left: 9px; right: 9px; top: 50%; height: 1.5px; background: currentColor; transform: rotate(-45deg); }
   /* 帮阿嬷过年: a small tag that floats over its spot */
-  #hint { position: fixed; right: 22px; bottom: 36px; z-index: 6; display: flex; flex-direction: column; align-items: center;
+  #hint { position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 6; display: flex; flex-direction: column; align-items: center;
     opacity: 0; pointer-events: none; transition: opacity .5s; }
   #hint.show { opacity: 1; pointer-events: auto; }
   body.intro #hint { opacity: 0; pointer-events: none; }
   #hint .stem, #hint .arw { display: none; }
-  #hint .tag { display: flex; align-items: center; gap: 7px; padding: 4px 11px 4px 4px; border: 0; border-radius: 999px; cursor: pointer;
-    background: var(--wash-strong); backdrop-filter: blur(8px); color: var(--ink); font: 13px/1 "Noto Serif SC", serif; white-space: nowrap;
-    box-shadow: inset 0 0 0 1px var(--line), 0 4px 14px rgba(40, 20, 30, .18); animation: hintBob 2.6s ease-in-out infinite;
+  #hint .tag { display: flex; align-items: center; gap: 10px; padding: 7px 14px 7px 7px; border: 0; border-radius: 999px; cursor: pointer;
+    background: #f6efe3; color: var(--ink); font: 15px/1 "Noto Serif SC", serif; white-space: nowrap;
+    box-shadow: inset 0 0 0 1.5px rgba(214, 58, 47, .55), 0 8px 24px rgba(40, 20, 30, .3); animation: hintBob 2.6s ease-in-out infinite;
     transform-origin: 50% 100%; transition: transform .25s, background .25s; }
   #hint.show:not(.busy):not(.done) .tag { animation: hintIn .55s cubic-bezier(.2, 1.4, .4, 1) both, hintBob 2.6s ease-in-out .55s infinite; }
-  #hint .tag:hover { transform: scale(1.06); }
-  #hint .ic { position: relative; width: 24px; height: 24px; border-radius: 50%; background: var(--red); color: #fbeee0; display: grid; place-items: center;
-    font: 15px/1 "Ma Shan Zheng", serif; }
+  #hint .tag:hover { transform: scale(1.05); }
+  #hint .ic { position: relative; flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--red); color: #fbeee0; display: grid; place-items: center;
+    font: 20px/1 "Ma Shan Zheng", serif; }
+  #hint .tx { display: flex; flex-direction: column; gap: 7px; min-width: 112px; text-align: left; }
+  #hint .bar { display: block; height: 3px; border-radius: 2px; background: rgba(214, 58, 47, .16); overflow: hidden; }
+  #hint .bar i { display: block; height: 100%; background: #e9a23c; transform-origin: 0 50%; }
+  #hint.low .bar i { background: var(--red); }
+  #hint .go { color: var(--red); font-size: 20px; margin-left: -2px; }
   #hint .ic::after { content: ""; position: absolute; inset: -1px; border-radius: 50%; border: 1.5px solid var(--red); animation: hintPing 1.8s ease-out infinite; }
   #hint .stem { width: 1px; height: 22px; background: linear-gradient(var(--line), transparent); }
   #hint .stem::after { content: ""; display: block; width: 5px; height: 5px; margin: 20px 0 0 -2px; border-radius: 50%; background: var(--red); box-shadow: 0 0 6px var(--red); }
@@ -249,7 +254,8 @@
   body.en #title em { font: 15px "Noto Serif SC", serif; letter-spacing: .3em; }
   body.en #loader p { letter-spacing: .2em; }
   @media (max-width: 720px) {
-    #hint { right: 10px; bottom: 26px; } #hint .tag { font-size: 12px; }
+    body.tasking #cap { opacity: 0; pointer-events: none; }
+    #hint { bottom: 226px; } #hint .tag { font-size: 14px; } /* above the hour dial */
     body.en #cap { max-width: calc(100vw - 216px); } body.en #c-title { font-size: 25px; }
     header { top: 16px; left: 16px; } .tools { top: 16px; right: 16px; }
     #sundial { left: 6px; bottom: 10px; transform: scale(.9); transform-origin: 0 100%; }
@@ -259,7 +265,7 @@
   }
 </style>
 <script>
-  window.__V = '2026-12-03u';
+  window.__V = '2026-12-03v';
   (function () {
     const mods = ['main', 'town', 'people', 'fx', 'parade', 'shichen', 'landscape', 'paint', 'lanterns', 'music', 'talk'];
     const imports = {
@@ -308,7 +314,7 @@
 </section>
 
 <div id="says"></div>
-<div id="hint"><button class="tag"><span class="ic"></span><span class="lb"></span></button><i class="stem"></i><i class="arw"></i></div>
+<div id="hint"><button class="tag"><span class="ic"></span><span class="tx"><span class="lb"></span><i class="bar"><i></i></i></span><span class="go">›</span></button><i class="stem"></i><i class="arw"></i></div>
 <div id="veil"><div><b></b><span></span></div></div>
 <div id="coach"><i class="ring"></i><div class="bub"><b class="n"></b><p></p><button></button></div></div>
 <div id="howto"><div class="card"><h3></h3><ul></ul><button></button></div></div>
@@ -339,6 +345,6 @@
   addEventListener('error', (e) => { document.getElementById('err').textContent += (e.message || e) + '\n'; });
   addEventListener('unhandledrejection', (e) => { document.getElementById('err').textContent += (e.reason && e.reason.stack || e.reason) + '\n'; });
 </script>
-<script type="module" src="./src/main.js?v=2026-12-03u"></script>
+<script type="module" src="./src/main.js?v=2026-12-03v"></script>
 </body>
 </html>
