@@ -108,21 +108,30 @@
   #music { position: relative; }
   #music.off { opacity: .55; }
   #music.off::after { content: ""; position: absolute; left: 9px; right: 9px; top: 50%; height: 1.5px; background: currentColor; transform: rotate(-45deg); }
-  /* 帮阿嬷过年: the task card, top centre */
-  #task { position: fixed; top: 24px; left: 50%; z-index: 6; display: flex; align-items: center; gap: 10px; max-width: min(560px, calc(100vw - 32px));
-    padding: 9px 12px 9px 9px; border-radius: 999px; background: var(--wash-strong); backdrop-filter: blur(8px); box-shadow: inset 0 0 0 1px var(--line), 0 6px 22px rgba(60, 30, 40, .14);
-    transform: translate(-50%, -14px); opacity: 0; pointer-events: none; transition: opacity .4s, transform .4s; cursor: pointer; }
-  #task.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
-  #task .who { flex: none; padding: 5px 9px; border-radius: 999px; background: var(--red); color: #fbeee0; font: 14px/1 "Ma Shan Zheng", serif; letter-spacing: .08em; }
-  body.en #task .who { font: 12px/1 "Noto Serif SC", serif; letter-spacing: 0; }
-  #task .t1 { font-size: 14px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #task .t2 { font-size: 12px; color: var(--ink-dim); white-space: nowrap; }
-  #task .skip { flex: none; border: 0; background: transparent; color: var(--ink-dim); font: 12px "Noto Serif SC", serif; cursor: pointer; padding: 2px 4px; border-left: 1px solid var(--line); padding-left: 10px; }
-  #task .skip:hover { color: var(--ink); }
-  #task.done .t2, #task.done .skip { display: none; }
-  #task.done .t1 { color: var(--red); }
-  body.intro #task { opacity: 0; pointer-events: none; }
-  @media (max-width: 720px) { #task { top: 70px; flex-wrap: wrap; border-radius: 14px; } #task .t1 { white-space: normal; } }
+  /* 帮阿嬷过年: a small tag that floats over its spot */
+  #hint { position: fixed; left: 0; top: 0; z-index: 6; transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center;
+    opacity: 0; pointer-events: none; transition: opacity .5s; }
+  #hint.show { opacity: 1; pointer-events: auto; }
+  #hint.away, body.intro #hint { opacity: 0; pointer-events: none; }
+  #hint .tag { display: flex; align-items: center; gap: 7px; padding: 4px 11px 4px 4px; border: 0; border-radius: 999px; cursor: pointer;
+    background: var(--wash-strong); backdrop-filter: blur(8px); color: var(--ink); font: 13px/1 "Noto Serif SC", serif; white-space: nowrap;
+    box-shadow: inset 0 0 0 1px var(--line), 0 4px 14px rgba(40, 20, 30, .18); animation: hintBob 2.6s ease-in-out infinite;
+    transform-origin: 50% 100%; transition: transform .25s, background .25s; }
+  #hint.show:not(.busy):not(.done) .tag { animation: hintIn .55s cubic-bezier(.2, 1.4, .4, 1) both, hintBob 2.6s ease-in-out .55s infinite; }
+  #hint .tag:hover { transform: scale(1.06); }
+  #hint .ic { position: relative; width: 24px; height: 24px; border-radius: 50%; background: var(--red); color: #fbeee0; display: grid; place-items: center;
+    font: 15px/1 "Ma Shan Zheng", serif; }
+  #hint .ic::after { content: ""; position: absolute; inset: -1px; border-radius: 50%; border: 1.5px solid var(--red); animation: hintPing 1.8s ease-out infinite; }
+  #hint .stem { width: 1px; height: 22px; background: linear-gradient(var(--line), transparent); }
+  #hint .stem::after { content: ""; display: block; width: 5px; height: 5px; margin: 20px 0 0 -2px; border-radius: 50%; background: var(--red); box-shadow: 0 0 6px var(--red); }
+  #hint.busy .ic::after, #hint.done .ic::after { animation: none; opacity: 0; }
+  #hint.busy .tag { animation: none; opacity: .75; cursor: default; }
+  #hint.done .tag { animation: hintDone .5s cubic-bezier(.2, 1.4, .4, 1); color: var(--red); }
+  #hint.done .ic { background: #e9b23c; }
+  @keyframes hintBob { 50% { transform: translateY(-4px); } }
+  @keyframes hintIn { from { transform: translateY(8px) scale(.6); opacity: 0; } }
+  @keyframes hintPing { 0% { transform: scale(1); opacity: .9; } 100% { transform: scale(1.9); opacity: 0; } }
+  @keyframes hintDone { 40% { transform: scale(1.14); } }
   /* the postcard */
   #postcard { position: fixed; inset: 0; z-index: 12; display: grid; place-items: center; background: rgba(20, 18, 40, .45); backdrop-filter: blur(3px);
     opacity: 0; pointer-events: none; transition: opacity .6s; }
@@ -138,7 +147,10 @@
   body.en .pc-head h3 { font: italic 500 30px/1.1 "Cormorant Garamond", serif; }
   .pc-head .sub { margin: 4px 0 0; font-size: 13px; color: rgba(43,36,34,.65); }
   #postcard ul { list-style: none; margin: 14px 0 16px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; font-size: 14px; color: rgba(43,36,34,.45); }
-  #postcard li.ok { color: #d63a2f; }
+  #postcard li { display: flex; align-items: center; gap: 8px; }
+  #postcard li i { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font: normal 13px/1 "Ma Shan Zheng", serif; background: rgba(43,36,34,.12); color: rgba(43,36,34,.5); }
+  #postcard li.ok { color: #2b2422; }
+  #postcard li.ok i { background: #d63a2f; color: #fbeee0; }
   .pc-btns { display: flex; gap: 8px; flex-wrap: wrap; }
   .pc-btns button { border: 0; border-radius: 999px; padding: 9px 16px; font: 13px "Noto Serif SC", serif; cursor: pointer; background: rgba(43,36,34,.08); color: #2b2422; }
   .pc-btns .save { background: #d63a2f; color: #fbeee0; }
@@ -165,7 +177,7 @@
   }
 </style>
 <script>
-  window.__V = '2026-12-03m';
+  window.__V = '2026-12-03n';
   (function () {
     const mods = ['main', 'town', 'people', 'fx', 'parade', 'shichen', 'landscape', 'paint', 'lanterns', 'music'];
     const imports = {
@@ -213,7 +225,7 @@
   </div>
 </section>
 
-<div id="task"><span class="who"></span><span class="t1"></span><span class="t2"></span><button class="skip"></button></div>
+<div id="hint"><button class="tag"><span class="ic"></span><span class="lb"></span></button><i class="stem"></i></div>
 <div id="postcard"><div class="pc">
   <img alt="" />
   <div class="pc-body">
@@ -241,6 +253,6 @@
   addEventListener('error', (e) => { document.getElementById('err').textContent += (e.message || e) + '\n'; });
   addEventListener('unhandledrejection', (e) => { document.getElementById('err').textContent += (e.reason && e.reason.stack || e.reason) + '\n'; });
 </script>
-<script type="module" src="./src/main.js?v=2026-12-03m"></script>
+<script type="module" src="./src/main.js?v=2026-12-03n"></script>
 </body>
 </html>
