@@ -415,7 +415,8 @@ export function makeHouse(o = {}) {
   for (const sx of [-1, 1]) {
     const t = makeMandarin(0.85); t.position.set(sx * 2.0, base, fz + 1.35); t.visible = false; g.add(t); doorTrees.push(t);
   }
-  return { group: g, doorLocal: V(0, 0, fz + 2.4), couplets, lanterns, doorTrees, smokeLocal: V(w * 0.22, T + rh * 0.9, -d * 0.25), w, d };
+  g.userData.talk = 'house';
+  return { group: g, cp, doorLocal: V(0, 0, fz + 2.4), couplets, lanterns, doorTrees, smokeLocal: V(w * 0.22, T + rh * 0.9, -d * 0.25), w, d };
 }
 
 // ---------- plants & props ----------
@@ -834,7 +835,7 @@ export function buildTown(scene) {
   plaque.position.set(0, 0.45 + 3.1, hz + 4.2); hg.add(plaque);
   for (const x of [-3.1, 3.1]) { const l = makeLantern(0.62); l.position.set(x, 0.45 + 2.8, hz + 4.0); hg.add(l); hall.lanterns.push(l); }
   for (const sx of [-1, 1]) { // stone lions on carved plinths, red silk balls for the new year
-    const lion = makeStoneLion(sx);
+    const lion = makeStoneLion(sx); lion.userData.talk = 'lion';
     lion.position.set(sx * 3.6, 0, hz + 6.2); hg.add(lion);
   }
   // offering table (午时)
@@ -963,11 +964,11 @@ export function buildTown(scene) {
   drum.add(mesh(new THREE.CylinderGeometry(0.85, 0.85, 0.8, 18).translate(0, 1.4, 0), toon(C.red)));
   drum.add(mesh(new THREE.CylinderGeometry(0.8, 0.8, 0.04, 18).translate(0, 1.82, 0), toon(0xf1e1c0)));
   drum.position.set(-8.5, 0, 4.5); drum.visible = false; scene.add(drum);
-  town.drum = drum;
+  town.drum = drum; drum.userData.talk = 'drum';
 
   // trees around the edge
   for (const [x, z, s] of [[-44, -18, 1.2], [44, -20, 1.3], [-46, 4, 1], [45, 6, 1.1], [-8, -42, 1.2], [26, -42, 1], [-36, -36, 1.1]]) {
-    const t = makeBanyan(s); t.position.set(x, 0, z); t.rotation.y = rnd(0, 6); scene.add(t);
+    const t = makeBanyan(s); t.userData.talk = 'banyan'; t.position.set(x, 0, z); t.rotation.y = rnd(0, 6); scene.add(t);
   }
 
   // street lamps along the lanes and the street
@@ -988,7 +989,7 @@ export function buildTown(scene) {
   for (const sx of [-1, 1]) well.add(box(0.12, 1.9, 0.12, toon(C.wood), sx * 0.95, 0.95, 0));
   well.add(box(2.3, 0.12, 0.16, toon(C.wood), 0, 1.9, 0));
   well.add(mesh(new THREE.CylinderGeometry(0.2, 0.17, 0.35, 8).translate(0.3, 0.98, 0.55), toon(0x8a6a3a)));
-  well.position.set(-6.4, 0, -26.4); scene.add(well);
+  well.position.set(-6.4, 0, -26.4); well.userData.talk = 'well'; scene.add(well);
   const bamboo = (x, z, n = 9) => {
     const b = new THREE.Group(), stems = [], leaves = [];
     for (let i = 0; i < n; i++) {

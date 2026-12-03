@@ -131,6 +131,7 @@ export function buildFestival(scene) {
     });
   });
   G.add(fish.group); fest.fish = fish; fest.bearers = bearers;
+  fish.group.userData.talk = 'carp'; lotusL.userData.talk = 'lotus'; deer.userData.talk = 'deer'; peach.userData.talk = 'peach';
   const route = new THREE.CatmullRomCurve3([[-30, 12.9], [0, 12.8], [30, 12.9], [33.5, 13.8], [30, 14.7], [0, 14.8], [-30, 14.7], [-33.5, 13.8]].map(([x, z]) => V(x, 0, z)), true, 'centripetal');
   const RL = route.getLength();
   let dist = 0, t = 0;

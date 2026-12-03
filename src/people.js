@@ -105,7 +105,7 @@ export function makeFigure(o = {}) {
   const hand = new THREE.Group(); hand.position.set(0, 1.2, 0.45); inner.add(hand);
   const sc = kid ? 0.66 : (elder ? 0.94 : 0.96 + Math.random() * 0.1);
   inner.scale.set(sc * (kid ? 1 : 0.95 + Math.random() * 0.12), sc, sc);
-  return { g, inner, legs, arms, bodyMat, hand, head, torso };
+  return { g, inner, legs, arms, bodyMat, hand, head, torso, elder };
 }
 
 const randIn = (a) => V(a.x[0] + Math.random() * (a.x[1] - a.x[0]), 0, a.z[0] + Math.random() * (a.z[1] - a.z[0]));
@@ -371,6 +371,11 @@ export class Agent {
       }
       case 'drum': al = -1.6 + Math.abs(Math.sin(this.t * 8)) * 0.8; ar = -1.6 + Math.abs(Math.cos(this.t * 8)) * 0.8; break;
       default: if (!this.anim) { this.fig.inner.rotation.x *= 0.9; this.fig.inner.rotation.y *= 0.9; }
+    }
+    // tapped: a little hop and a wave while they talk
+    if (this.talkT > 0) {
+      this.talkT -= dt; ar = -2.4 + Math.sin(this.t * 8) * 0.3;
+      if (!this.sitting) pos.y = Math.max(pos.y, Math.sin(Math.min(1, (2.8 - this.talkT) * 3) * Math.PI) * 0.2);
     }
     aL.rotation.x += (al - aL.rotation.x) * 0.25; aR.rotation.x += (ar - aR.rotation.x) * 0.25;
   }

@@ -132,6 +132,27 @@
   @keyframes hintIn { from { transform: translateY(8px) scale(.6); opacity: 0; } }
   @keyframes hintPing { 0% { transform: scale(1); opacity: .9; } 100% { transform: scale(1.9); opacity: 0; } }
   @keyframes hintDone { 40% { transform: scale(1.14); } }
+  /* tap-to-talk bubbles */
+  #says { position: fixed; inset: 0; z-index: 5; pointer-events: none; }
+  .say { position: fixed; left: 0; top: 0; max-width: 250px; width: max-content; padding: 7px 12px 8px; border-radius: 14px;
+    background: rgba(252, 246, 236, .97); color: #2b2422; font: 14px/1.45 "Noto Serif SC", serif; text-align: left;
+    box-shadow: 0 6px 20px rgba(40, 20, 30, .2), inset 0 0 0 1px rgba(43, 36, 34, .12);
+    transform: translate(-50%, calc(-100% - 10px)) scale(.7); transform-origin: 50% 100%; opacity: 0;
+    transition: opacity .25s, transform .4s cubic-bezier(.2, 1.5, .4, 1); }
+  .say::after { content: ""; position: absolute; left: 50%; bottom: -5px; width: 10px; height: 10px; margin-left: -5px; background: inherit;
+    transform: rotate(45deg); box-shadow: 1px 1px 0 rgba(43, 36, 34, .1); border-radius: 0 0 2px 0; }
+  .say.in { opacity: 1; transform: translate(-50%, calc(-100% - 10px)) scale(1); }
+  .say.out { opacity: 0; transform: translate(-50%, calc(-100% - 16px)) scale(.96); transition: opacity .35s, transform .35s; }
+  .say b { display: inline-block; margin: 0 7px 0 -3px; padding: 2px 7px 3px; border-radius: 999px; background: #d63a2f; color: #fbeee0;
+    font: 12px/1.2 "Noto Serif SC", serif; vertical-align: 1px; }
+  body:not(.en) .say span { font-family: "Ma Shan Zheng", "Noto Serif SC", serif; font-size: 18px; line-height: 1.3; }
+  body.en .say span { font: italic 500 17px/1.3 "Cormorant Garamond", serif; }
+  /* a note about a thing: paper label on a thin stem */
+  .say.note { border-radius: 4px; padding: 6px 11px 7px; background: rgba(247, 240, 228, .96); border-left: 3px solid #d63a2f; }
+  .say.note::after { width: 1px; height: 12px; bottom: -12px; margin-left: 0; transform: none; background: rgba(43, 36, 34, .45); box-shadow: none; border-radius: 0; }
+  .say.note b { background: transparent; color: #d63a2f; border: 1px solid rgba(214, 58, 47, .5); padding: 1px 6px 2px; }
+  body:not(.en) .say.note span { font: 14px/1.5 "Noto Serif SC", serif; }
+  body.en .say.note span { font: 15px/1.35 "Cormorant Garamond", serif; }
   /* the postcard */
   #postcard { position: fixed; inset: 0; z-index: 12; display: grid; place-items: center; background: rgba(20, 18, 40, .45); backdrop-filter: blur(3px);
     opacity: 0; pointer-events: none; transition: opacity .6s; }
@@ -177,9 +198,9 @@
   }
 </style>
 <script>
-  window.__V = '2026-12-03n';
+  window.__V = '2026-12-03o';
   (function () {
-    const mods = ['main', 'town', 'people', 'fx', 'parade', 'shichen', 'landscape', 'paint', 'lanterns', 'music'];
+    const mods = ['main', 'town', 'people', 'fx', 'parade', 'shichen', 'landscape', 'paint', 'lanterns', 'music', 'talk'];
     const imports = {
       three: 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js',
       'three/addons/': 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/',
@@ -225,6 +246,7 @@
   </div>
 </section>
 
+<div id="says"></div>
 <div id="hint"><button class="tag"><span class="ic"></span><span class="lb"></span></button><i class="stem"></i></div>
 <div id="postcard"><div class="pc">
   <img alt="" />
@@ -253,6 +275,6 @@
   addEventListener('error', (e) => { document.getElementById('err').textContent += (e.message || e) + '\n'; });
   addEventListener('unhandledrejection', (e) => { document.getElementById('err').textContent += (e.reason && e.reason.stack || e.reason) + '\n'; });
 </script>
-<script type="module" src="./src/main.js?v=2026-12-03n"></script>
+<script type="module" src="./src/main.js?v=2026-12-03o"></script>
 </body>
 </html>

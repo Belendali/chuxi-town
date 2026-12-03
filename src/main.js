@@ -14,6 +14,7 @@ import { makeTerrace, makeLake, makeMountains, makeSky, makeClouds, DISC, rimR }
 import { PaintShader } from './paint.js';
 import { buildFestival, makeLotusLantern } from './lanterns.js';
 import { createMusic } from './music.js';
+import { createSays, personLine, vendorLine, note, coupletLine } from './talk.js';
 
 // ---------- renderer / camera ----------
 const stage = document.getElementById('stage');
@@ -148,41 +149,7 @@ function setRunners(on) {
 const elder = makeFigure({ style: 'melon', shirt: 0x3f4a6a, hair: 0xc9c2ba });
 elder.g.position.copy(town.painter.seat); elder.g.rotation.y = Math.PI / 2;
 elder.inner.position.y = -0.3; elder.legs.forEach((l) => (l.rotation.x = -1.45));
-scene.add(elder.g);
-function bubble(text) {
-  const c = document.createElement('canvas'), g = c.getContext('2d');
-  const font = LANG.en ? 'italic 600 40px "Cormorant Garamond", serif' : '44px "Ma Shan Zheng", serif';
-  g.font = font;
-  const W = Math.ceil(64 + g.measureText(text).width), H = 92;
-  c.width = W; c.height = H;
-  g.fillStyle = 'rgba(251,243,230,0.96)'; g.strokeStyle = '#c9302c'; g.lineWidth = 4;
-  g.beginPath(); g.roundRect(4, 4, W - 8, H - 26, 30); g.fill(); g.stroke();
-  g.beginPath(); g.moveTo(W / 2 - 12, H - 23); g.lineTo(W / 2, H - 4); g.lineTo(W / 2 + 12, H - 23); g.fill(); g.stroke();
-  g.fillStyle = '#c9302c'; g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(text, W / 2, (H - 22) / 2 + 3);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, opacity: 0, fog: false }));
-  sp.scale.set(W / H * 1.15, 1.15, 1); sp.renderOrder = 5; sp.visible = false;
-  scene.add(sp);
-  return sp;
-}
-const CALLS = {
-  mandarin: ['年桔咯 大吉大利', 'Lucky mandarins!'], peach: ['桃花开 好运来', 'Peach blossom, good luck!'], lantern: ['红灯笼', 'Red lanterns!'],
-  kueh: ['红桃粿 热乎乎', 'Hot rice cakes!'], narc: ['水仙花', 'Narcissus!'], couplet: ['春联福字', 'Couplets & 福!'], candy: ['糖果饼食', 'New Year sweets!'],
-  firecracker: ['炮仗', 'Firecrackers!'], pinwheel: ['风车转转', 'Pinwheels!'], mum: ['菊花', 'Chrysanthemums!'], fruit: ['潮州柑', 'Chaozhou mandarins!'],
-};
-const calls = [{ text: ['年画 好年画', 'New Year prints!'], pos: town.painter.callout.clone(), period: 7, phase: 0.5, elder: true }];
-const seen = new Set();
-town.stalls.forEach((st, i) => {
-  if (seen.has(st.kind) || !CALLS[st.kind]) return; seen.add(st.kind);
-  calls.push({ text: CALLS[st.kind], pos: st.group.position.clone().add(V(0, 3.7, 0)), period: 8 + (i % 4) * 1.3, phase: i * 1.7 });
-});
-function drawCalls() {
-  for (const c of calls) {
-    if (c.sp) { scene.remove(c.sp); c.sp.material.map.dispose(); c.sp.material.dispose(); }
-    c.sp = bubble(c.text[LANG.en ? 1 : 0]);
-  }
-}
+scene.add(elder.g); elder.g.userData.talk = 'painter'; elder.talkT = 0;
 let callT = 0;
 // people who don't use the walk graph but still take up room
 const obs = [];
@@ -200,18 +167,10 @@ function obstacles() {
 }
 function updateCalls(dt, idx) {
   callT += dt;
-  const open = idx >= 2 && idx <= 9;
-  elder.g.visible = open;
-  let waving = false;
-  for (const c of calls) {
-    const u = ((callT + c.phase) % c.period), on = open && u < 2.6;
-    c.sp.visible = on;
-    if (!on) continue;
-    const a = Math.min(1, u / 0.3, (2.6 - u) / 0.4);
-    c.sp.material.opacity = a; c.sp.position.copy(c.pos).add(V(0, u * 0.18, 0));
-    c.sp.material.color.setScalar(1 - 0.5 * night); // keep the paper under the bloom threshold at night
-    if (c.elder) waving = true;
-  }
+  elder.g.visible = idx >= 2 && idx <= 9;
+  // the old man waves when someone talks to him, and now and then on his own
+  const waving = elder.talkT > 0 || (callT % 9) < 1.6;
+  if (elder.talkT > 0) elder.talkT -= dt;
   const arm = elder.arms[1];
   arm.rotation.x += ((waving ? -2.3 + Math.sin(callT * 8) * 0.25 : -0.5) - arm.rotation.x) * 0.15;
   elder.arms[0].rotation.x = -0.6;
@@ -552,7 +511,6 @@ function setLang(en, save) {
   langBtn.textContent = T.lang; langBtn.title = T.langTitle;
   hourBtns.forEach((b, i) => (b.dataset.t = en ? `${SHICHEN[i].py} · ${enRange(SHICHEN[i])}` : SHICHEN[i].range));
   syncAuto(); syncMusic();
-  drawCalls();
   if (game.ready) renderHint();
   if (state.idx != null && state.idx >= 0) updateCaption(state.idx);
 }
@@ -680,6 +638,7 @@ function frame() {
     if (j.t >= 1) state.jump = null;
   } else if (state.auto) {
     state.dayPos += rawDt / state.secPerShichen;
+    if (playing && state.dayPos > state.idx + 0.97) state.dayPos = state.idx + 0.97; // let a little scene finish
     if (state.dayPos >= 12) state.dayPos -= 12;
     const idx = Math.floor(state.dayPos);
     if (idx !== state.idx) applyShichen(idx, false);
@@ -699,7 +658,7 @@ function frame() {
   }
   if (!intro.on) {
     // keep the view over the town
-    const tg = controls.target, clamp = V(THREE.MathUtils.clamp(tg.x, -35, 35), 0, THREE.MathUtils.clamp(tg.z, -32, 24));
+    const tg = controls.target, clamp = V(THREE.MathUtils.clamp(tg.x, -35, 35), 0, THREE.MathUtils.clamp(tg.z, -32, playing || camTween ? 60 : 24));
     if (!clamp.equals(tg)) { const d = clamp.sub(tg); tg.add(d); camera.position.add(d); }
     controls.update();
   }
@@ -756,12 +715,12 @@ const gt = () => GT[LANG.en ? 'en' : 'zh'];
 const SHOW_AFTER = 5;
 
 const hintEl = document.getElementById('hint');
-let hintT = 0, hintState = 'off', playing = null; // off | wait | show | busy | done
+let hintT = 0, hintState = 'off'; // off | wait | show
 function renderHint() {
   const tk = TASKS[state.idx]; if (!tk) return;
   const T = gt()[tk.id];
   hintEl.querySelector('.ic').textContent = tk.ic;
-  hintEl.querySelector('.lb').textContent = hintState === 'done' ? T[1] : T[0];
+  hintEl.querySelector('.lb').textContent = T[0];
 }
 function gameEnter(idx) {
   if (idx === 0) game.done = {}; // a new day
@@ -776,54 +735,249 @@ function gameEnter(idx) {
 hintEl.onclick = (e) => {
   e.stopPropagation();
   const tk = TASKS[state.idx]; if (!tk || hintState !== 'show') return;
-  hintState = 'busy'; hintEl.className = 'show busy';
-  focus(tk.pos.clone().setY(0), tk.zoom, 1.5);
-  playing = { tk, t: 0, idx: state.idx };
+  hintState = 'off'; hintEl.className = '';
+  startScene(tk);
 };
 
-// ---- the little scenes ----
+// ---- talking: tap anyone or anything ----
+const says = createSays(document.getElementById('says'));
+const L = (pair) => pair[LANG.en ? 1 : 0];
+const WHO = { gma: ['阿嬷', 'Grandma'], seller: ['老板', 'Seller'], kid: ['孙仔', 'Grandkid'], up: ['上联', '1st line'], down: ['下联', '2nd line'], top: ['横批', 'Banner'] };
+const who = (k) => L(WHO[k]);
+const tmpV = V(), tmpBox = new THREE.Box3();
+function topOf(obj, lift = 0.6) { tmpBox.setFromObject(obj); const c = tmpBox.getCenter(V()); return () => V(c.x, tmpBox.max.y + lift, c.z); }
+const visibleChain = (o) => { for (let x = o; x; x = x.parent) if (!x.visible) return false; return true; };
+const taggedOf = (o) => { for (let x = o; x; x = x.parent) if (x.userData.talk) return x; return null; };
+const houseOf = new Map(town.houses.concat([town.hall]).map((h) => [h.group, h]));
+town.hall.group.userData.talk = 'hall';
+town.hall.offering.userData.talk = 'hallOffer';
+town.tub.group.userData.talk = 'tub';
+town.dinners.forEach((d) => (d.group.userData.talk = 'table'));
+town.painter.group.userData.talk = 'painter';
+town.firecracker.group.userData.talk = 'firecracker';
+parade.group.userData.talk = 'dance';
+const stallOf = new Map(town.stalls.map((s) => { s.group.userData.talk = 'stall'; return [s.group, s]; }));
+const stallOpen = () => state.idx >= 2 && state.idx <= 9;
+
+function personAt(cx, cy, r) {
+  let best = null, bd = Infinity;
+  for (const a of crowd) {
+    if (!a.g.visible) continue;
+    const h = a.kid ? 1.15 : 1.6;
+    const p0 = tmpV.copy(a.pos).project(camera); if (p0.z > 1) continue;
+    const fx = (p0.x * 0.5 + 0.5) * r.width + r.left, fy = (-p0.y * 0.5 + 0.5) * r.height + r.top;
+    const p1 = tmpV.copy(a.pos).setY(a.pos.y + h).project(camera);
+    const hx = (p1.x * 0.5 + 0.5) * r.width + r.left, hy = (-p1.y * 0.5 + 0.5) * r.height + r.top;
+    const px = Math.hypot(hx - fx, hy - fy); // on-screen height of the person
+    const d = Math.hypot(cx - (fx + hx) / 2, cy - (fy + hy) / 2);
+    if (d < Math.max(14, px * 0.75) && d < bd) { bd = d; best = a; }
+  }
+  return best;
+}
+function talkPerson(a) {
+  a.talkT = 2.8;
+  if (!a.sitting) { a.yieldT = Math.max(a.yieldT, 2.8); a.g.rotation.y = Math.atan2(camera.position.x - a.pos.x, camera.position.z - a.pos.z); }
+  let line;
+  if (a.vendor && stallOpen()) {
+    const s = town.stalls.reduce((b, s) => (s.stand.distanceTo(a.pos) < b.d ? { s, d: s.stand.distanceTo(a.pos) } : b), { s: null, d: 3 }).s;
+    line = s ? vendorLine(s.kind, true) : personLine(state.idx, 'adult');
+  } else line = personLine(state.idx, a.kid ? 'kid' : a.fig.elder ? 'elder' : 'adult');
+  says.say(() => a.pos.clone().add(V(0, a.kid ? 1.55 : 2.1, 0)), L(line), { key: a });
+}
+function talkThing(obj, hit) {
+  const tag = obj.userData.talk;
+  const at = (fn, text, o = {}) => says.say(fn, text, { note: true, key: obj, ...o });
+  if (tag === 'house' || tag === 'hall') {
+    const h = houseOf.get(obj);
+    const door = () => h.group.localToWorld(h.doorLocal.clone().add(V(0, tag === 'hall' ? 6.4 : 4.6, -2.3)));
+    if (!h.couplets.visible) return at(door, L(note('houseBare')));
+    if (tag === 'hall' && Math.random() < 0.5) return at(door, L(note('hall')));
+    if (state.idx >= 10 && Math.random() < 0.4) return at(door, L(note('houseNight')));
+    return at(door, coupletLine(h.cp, LANG.en), { who: L(['春联', 'Couplets']), dur: 4.6 });
+  }
+  if (tag === 'stall') {
+    const s = stallOf.get(obj), open = stallOpen();
+    return says.say(open ? () => s.stand.clone().add(V(0, 2.2, 0)) : topOf(obj), L(vendorLine(s.kind, open)), { key: obj });
+  }
+  if (tag === 'painter') { elder.talkT = 2.6; return says.say(() => elder.g.position.clone().add(V(0, 1.9, 0)), L(note('painter')), { key: obj }); }
+  if (tag === 'dance') {
+    const lion = hit.point.distanceTo(parade.lionPos) < 3;
+    const line = NOTES_DANCE[lion ? 0 : 1];
+    return at(() => hit.point.clone().add(V(0, 2, 0)), L(line));
+  }
+  return at(topOf(obj, 0.5), L(note(tag)));
+}
+const NOTES_DANCE = [['舞狮：狮头一点，好运到家', 'Lion dance: one nod, luck comes home'], ['金龙：龙头一抬，风调雨顺', 'Golden dragon: good weather all year']];
+function tapTalk(cx, cy) {
+  const r = renderer.domElement.getBoundingClientRect();
+  const a = personAt(cx, cy, r);
+  if (a) return talkPerson(a);
+  ray.setFromCamera(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), camera);
+  for (const h of ray.intersectObjects(scene.children, true)) {
+    const o = h.object;
+    if (o.isPoints || o.isSprite || o.isLine || (o.material?.transparent && !o.material.depthWrite) || !visibleChain(o)) continue; // mist, glows
+    const t = taggedOf(o);
+    if (t) return talkThing(t, h);
+    break; // something untagged is in front
+  }
+}
+const tap = { x: 0, y: 0, t: 0 };
+renderer.domElement.addEventListener('pointerdown', (e) => { tap.x = e.clientX; tap.y = e.clientY; tap.t = performance.now(); });
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (intro.on || Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 6 || performance.now() - tap.t > 450) return;
+  tapTalk(e.clientX, e.clientY);
+});
+
+// ---- Grandma, who appears in each little scene ----
+const gma = makeFigure({ elder: true, style: 'bun', outfit: 'gown', shirt: 0x8e2f3e, hair: 0xdcd6cf, pants: 0x2b2622 });
+gma.g.visible = false; scene.add(gma.g);
+Object.assign(gma, { pose: 'stand', face: null, t: 0 });
+const gmaHead = () => gma.g.position.clone().add(V(0, 2.05, 0));
+const gsay = (pair, dur) => says.say(gmaHead, L(pair), { who: who('gma'), key: 'gma', dur });
+function gmaAt(p, face = null) { gma.g.visible = true; gma.g.position.copy(p).setY(p.y ?? 0); gma.face = face; gma.g.rotation.y = Math.atan2((face || camera.position).x - p.x, (face || camera.position).z - p.z); }
+function gmaFrame(dt) {
+  if (!gma.g.visible) return;
+  gma.t += dt;
+  const [aL, aR] = gma.arms, t = gma.t;
+  let al = -0.15, ar = -0.15, bow = 0, hop = 0;
+  switch (gma.pose) {
+    case 'point': ar = -1.5; al = -0.2; break;
+    case 'paste': al = -2.5; ar = -2.3 + Math.sin(t * 4) * 0.2; break;
+    case 'cheer': al = -2.6 + Math.sin(t * 9) * 0.3; ar = -2.6 + Math.cos(t * 9) * 0.3; hop = Math.max(0, Math.sin(t * 7)) * 0.18; break;
+    case 'bow': bow = Math.max(0, Math.sin(t * 1.6)) * 0.45; al = ar = -0.9; break;
+    case 'give': ar = -1.35; al = -0.25; break;
+    case 'wish': al = ar = -1.25; bow = 0.12; break;
+  }
+  aL.rotation.x += (al - aL.rotation.x) * 0.2; aR.rotation.x += (ar - aR.rotation.x) * 0.2;
+  gma.inner.rotation.x += (bow - gma.inner.rotation.x) * 0.2;
+  gma.inner.position.y = hop;
+  const f = gma.face || camera.position, p = gma.g.position;
+  const yaw = Math.atan2(f.x - p.x, f.z - p.z);
+  gma.g.rotation.y += Math.atan2(Math.sin(yaw - gma.g.rotation.y), Math.cos(yaw - gma.g.rotation.y)) * Math.min(1, dt * 5);
+}
+
+// ---- the little scenes: a close-up, a few lines, the thing happens, back to the town ----
+// a framed shot: target on the ground, camera at (az, polar) and dist
+function shot(tg, az, polar, dist, dur = 1.8, h = 1.3) {
+  const s0 = sph();
+  // aim at the subject's middle (h up), not its feet: slide the ground target back along the view
+  tg = tg.clone().add(V(-Math.sin(az), 0, -Math.cos(az)).multiplyScalar(h * Math.tan(polar)));
+  dist *= Math.max(1, 1.05 / camera.aspect); // narrow screens step back
+  const a1 = s0.az + Math.atan2(Math.sin(az - s0.az), Math.cos(az - s0.az));
+  camTween = { from: controls.target.clone(), to: tg.clone().setY(0), a0: s0.az, a1, p0: s0.polar, p1: polar, d0: s0.d, d1: dist, t: 0, dur };
+}
 const tweens = [];
 const backOut = (x) => 1 + 2.2 * (x - 1) ** 3 + 1.2 * (x - 1) ** 2;
-function pop(obj, delay = 0, dur = 0.6, axis = 'xyz') { const s0 = obj.scale.clone(); tweens.push({ obj, s0, t: -delay, dur, axis }); if (axis.includes('x')) obj.scale.x = 0.001; if (axis.includes('y')) obj.scale.y = 0.001; if (axis.includes('z')) obj.scale.z = 0.001; }
+function pop(obj, delay = 0, dur = 0.6, axis = 'xyz') { const s0 = obj.userData.s0 || (obj.userData.s0 = obj.scale.clone()); tweens.push({ obj, s0, t: -delay, dur, axis }); if (axis.includes('x')) obj.scale.x = 0.001; if (axis.includes('y')) obj.scale.y = 0.001; if (axis.includes('z')) obj.scale.z = 0.001; }
+const shrink = (obj, axis) => { const s0 = obj.userData.s0 || (obj.userData.s0 = obj.scale.clone()); obj.scale.copy(s0); if (axis.includes('x')) obj.scale.x = 0.001; if (axis.includes('y')) obj.scale.y = 0.001; };
 let myLotus = null;
 const envelopes = [];
 const toonRed = new THREE.MeshToonMaterial({ color: 0xd9302c }), toonGold = new THREE.MeshToonMaterial({ color: 0xf1b53c });
-function playTask(tk) {
-  game.done[tk.id] = true;
-  music.chime();
-  const p = tk.pos;
-  if (tk.id === 'couplet') {
-    const c = town.L1.couplets; c.visible = true;
-    c.children.forEach((pl, i) => pop(pl, 0.15 + i * 0.35, 0.7, i < 2 ? 'y' : 'x'));
-    setTimeout(() => sparks.burst(p.x, p.y - 0.6, p.z + 0.3, 0xffd060, 90, 4), 1100);
-  }
-  if (tk.id === 'tree') {
-    sparks.burst(p.x, p.y - 1.2, p.z, 0xffa030, 70, 4);
-    town.L1.doorTrees.forEach((t, i) => { t.visible = true; pop(t, 0.9 + i * 0.25, 0.7); });
-    setTimeout(() => { const d = town.L1.door; sparks.burst(d.x, 1.6, d.z, 0xffd060, 90, 4); }, 1000);
-  }
-  if (tk.id === 'incense') {
-    for (let k = 0; k < 12; k++) setTimeout(() => smoke.emit(town.hall.incense, { size: 0.45, rise: 1.0, life: 5, opacity: 0.45, spread: 0.15, grow: 2.2 }), k * 160);
-    sparks.burst(p.x, p.y, p.z, 0xffc860, 50, 2.5);
-  }
-  if (tk.id === 'hongbao') {
-    agents.filter((a) => a.home === town.L1 && a.g.visible).slice(0, 6).forEach((a, i) => {
-      const e = new THREE.Group();
-      e.add(new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.44, 0.05), toonRed));
-      const f = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.06), toonGold); f.rotation.z = Math.PI / 4; e.add(f);
-      e.position.copy(a.pos).add(V(0, 1.6, 0)); e.visible = false; scene.add(e); envelopes.push({ e, t: -0.2 - i * 0.18, y0: e.position.y });
-    });
-  }
-  if (tk.id === 'lotus') {
-    if (!myLotus) { const g = makeLotusLantern(); g.scale.setScalar(0.55); scene.add(g); myLotus = { g, r: shoreR }; }
-    myLotus.r = shoreR - 0.6; myLotus.g.visible = true; pop(myLotus.g, 0.2, 0.8);
-  }
-  if (tk.id === 'fire') {
-    const cols = [0xffd060, 0xff4a6a, 0xff9a3a, 0xffffff, 0xff7ad0];
-    cols.forEach((c, i) => setTimeout(() => sparks.rocket(-7 + i * 3.5, -7 - (i % 2) * 3, 11.5 + (i % 3) * 1.5, c), i * 380));
-    setTimeout(() => { sparks.burst(1, 13, -8, 0xffd060, 380, 9); sparks.burst(1, 13, -8, 0xff4a6a, 200, 6); }, 2300);
-    game.shotT = 3.1; game.endT = 7.5; // snap the photo at the big burst, show the postcard once the sky settles
-  }
+const L1 = town.L1;
+const doorG = L1.group.localToWorld(L1.doorLocal.clone().add(V(0, 0, -2.3))); // the front door, on the ground
+const COUPLET_EN = { 吉星高照: ['Smooth sailing, year after year', 'All as you wish, higher every step', 'A lucky star shines down'] };
+
+const SCENES = {
+  couplet() {
+    const c = L1.couplets, [left, right, top] = c.children;
+    c.visible = true; shrink(right, 'y'); shrink(left, 'y'); shrink(top, 'x');
+    const en = COUPLET_EN[L1.cp[2]];
+    const read = (pl, k, i, lift) => says.say(() => pl.getWorldPosition(V()).add(V(0, lift, 0.3)), LANG.en ? en[i] : L1.cp[i], { who: who(k), note: true, key: k, dur: 4.2 });
+    return [
+      [0, () => { shot(doorG.clone().add(V(0.6, 0, 1.4)), -0.3, 1.12, 18); gmaAt(doorG.clone().add(V(1.5, 0, 1.1))); gma.pose = 'stand'; }],
+      [1.5, () => { gsay(['来，帮阿嬷贴春联', 'Come, help me hang the couplets']); gma.pose = 'point'; }],
+      [3.2, () => { pop(right, 0, 0.8, 'y'); gma.face = doorG; gma.pose = 'paste'; read(right, 'up', 0, 1.25); }],
+      [5.0, () => { pop(left, 0, 0.8, 'y'); read(left, 'down', 1, 1.25); }],
+      [6.8, () => { pop(top, 0, 0.7, 'x'); read(top, 'top', 2, 0.5); music.chime(); const p = top.getWorldPosition(V()); sparks.burst(p.x, p.y, p.z + 0.4, 0xffd060, 110, 4); game.done.couplet = true; }],
+      [8.6, () => { gma.face = null; gma.pose = 'cheer'; gsay(['一帆风顺，步步高升，好意头！', 'Smooth sailing and onward: a lucky start!']); }],
+      [11.2, null],
+    ];
+  },
+  tree() {
+    const s = mandStall, mid = s.stand.clone().lerp(s.front, 0.5), dir = s.front.clone().sub(s.stand);
+    const az = Math.atan2(dir.x, dir.z);
+    const trees = L1.doorTrees;
+    return [
+      [0, () => { shot(mid, az - 0.35, 1.12, 19); gmaAt(s.front.clone().lerp(s.stand, 0.2).add(V(dir.z, 0, -dir.x).normalize().multiplyScalar(-1.3)), s.stand); gma.pose = 'stand'; }],
+      [1.6, () => { gma.face = null; gma.pose = 'point'; gsay(['老板，这年桔怎么卖？', 'How much for the mandarin trees?']); }],
+      [3.3, () => { says.say(() => s.stand.clone().add(V(0, 2.2, 0)), L(['这对果多叶绿，挂满了！', 'This pair: loaded with fruit!']), { who: who('seller'), key: 'seller', dur: 1.9 }); }],
+      [5.1, () => { gma.pose = 'cheer'; gsay(['就要这对，大吉大利呀！', 'This pair then. Great luck!']); music.chime(); sparks.burst(mid.x, 2.6, mid.z, 0xffa030, 80, 4); }],
+      [7.2, () => { says.clear(); shot(doorG.clone().add(V(0.4, 0, 1.6)), -0.3, 1.1, 19); trees.forEach((t) => { t.visible = true; shrink(t, 'xyz'); t.scale.setScalar(0.001); }); }],
+      [8.0, () => { gmaAt(doorG.clone().add(V(-1.6, 0, 2.0))); gma.pose = 'stand'; }],
+      [9.0, () => { trees.forEach((t, i) => pop(t, i * 0.25, 0.7)); game.done.tree = true; sparks.burst(doorG.x, 1.6, doorG.z + 1.2, 0xffd060, 90, 4); }],
+      [9.8, () => { gma.pose = 'point'; gsay(['摆在门口，招财又进宝', 'By the door: luck walks right in']); }],
+      [12.4, null],
+    ];
+  },
+  incense() {
+    const o = town.hall.offeringPos;
+    return [
+      [0, () => { shot(o.clone().add(V(0.4, 0, 1.6)), -0.3, 0.9, 19); gmaAt(o.clone().add(V(0, 0, 1.25))); gma.pose = 'stand'; }],
+      [1.5, () => { gsay(['一炷清香，敬祖公', 'Incense for the ancestors']); }],
+      [3.2, () => { gma.face = o; gma.pose = 'bow'; music.chime(); game.done.incense = true;
+        for (let k = 0; k < 14; k++) setTimeout(() => smoke.emit(town.hall.incense, { size: 0.45, rise: 1.0, life: 5, opacity: 0.45, spread: 0.15, grow: 2.2 }), k * 160);
+        sparks.burst(o.x, 1.8, o.z, 0xffc860, 50, 2.5); }],
+      [5.2, () => { gsay(['保佑全家平安，大细健康', 'Keep us safe and well, young and old']); }],
+      [8.2, null],
+    ];
+  },
+  hongbao() {
+    const c = town.courtyard.center;
+    const kid = family.find((a) => a.kid && a.g.visible);
+    return [
+      [0, () => { shot(c.clone().add(V(0.6, 0, 0.8)), -0.4, 1.05, 20); gmaAt(c.clone().add(V(1.9, 0, 1.0))); gma.pose = 'stand'; }],
+      [1.5, () => { gma.pose = 'give'; gsay(['来来来，压岁钱！', 'Come, come: red envelopes!']); }],
+      [2.6, () => { music.chime(); game.done.hongbao = true;
+        family.filter((a) => a.g.visible).slice(0, 6).forEach((a, i) => {
+          const e = new THREE.Group();
+          e.add(new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.44, 0.05), toonRed));
+          const f = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.06), toonGold); f.rotation.z = Math.PI / 4; e.add(f);
+          e.position.copy(a.pos).add(V(0, 1.6, 0)); e.visible = false; scene.add(e); envelopes.push({ e, t: -i * 0.18, y0: e.position.y });
+        }); }],
+      [3.8, () => { if (kid) { kid.talkT = 2.8; says.say(() => kid.pos.clone().add(V(0, 1.55, 0)), L(['阿嬷新年好，恭喜发财！', 'Happy New Year, Grandma!']), { who: who('kid'), key: 'kid' }); } }],
+      [5.6, () => { gma.pose = 'cheer'; gsay(['快高长大，读书聪明', 'Grow tall, study well']); }],
+      [8.2, null],
+    ];
+  },
+  lotus() {
+    const dir = V(Math.cos(shoreA), 0, Math.sin(shoreA)), edge = V(DISC.x, 0, DISC.z).addScaledVector(dir, rimR(shoreA) - 0.9);
+    return [
+      [0, () => { shot(edge.clone().addScaledVector(dir, 2.5), Math.atan2(dir.x, dir.z) - 0.25, 1.14, 19); gmaAt(edge.clone().add(V(-0.8, 0, 0))); gma.pose = 'stand'; }],
+      [1.5, () => { gsay(['放盏莲花灯，许个愿', 'Float a lotus lamp, make a wish']); }],
+      [3.0, () => {
+        if (!myLotus) { const g = makeLotusLantern(); g.scale.setScalar(0.55); scene.add(g); myLotus = { g, r: shoreR }; }
+        myLotus.r = shoreR - 0.6; myLotus.g.visible = true; pop(myLotus.g, 0, 0.8); music.chime(); game.done.lotus = true;
+        gma.face = edge.clone().addScaledVector(dir, 4); gma.pose = 'wish'; }],
+      [4.6, () => { gsay(['愿全家平平安安，年年有余', 'May we all be safe, with plenty every year']); }],
+      [8.0, null],
+    ];
+  },
+  fire() {
+    const p = V(0.5, 0, 4.5);
+    return [
+      [0, () => { shot(p.clone().add(V(0, 0, -2)), -0.35, 1.2, 34); gmaAt(p); gma.pose = 'stand'; }],
+      [1.3, () => { gma.pose = 'point'; gsay(['子时到啦，放烟花！', 'Midnight! Light the fireworks!']); }],
+      [2.2, () => {
+        const cols = [0xffd060, 0xff4a6a, 0xff9a3a, 0xffffff, 0xff7ad0];
+        cols.forEach((c, i) => setTimeout(() => sparks.rocket(-7 + i * 3.5, -7 - (i % 2) * 3, 11.5 + (i % 3) * 1.5, c), i * 380));
+        setTimeout(() => { sparks.burst(1, 13, -8, 0xffd060, 380, 9); sparks.burst(1, 13, -8, 0xff4a6a, 200, 6); }, 2300);
+        game.done.fire = true; game.shotT = 3.1; game.endT = 7.5; }],
+      [4.6, () => { gma.pose = 'cheer'; gsay(['新年快乐！', 'Happy New Year!']);
+        crowd.filter((a) => a.g.visible && a.pos.distanceTo(p) < 9).slice(0, 3).forEach((a, i) => setTimeout(() => talkPerson(a), 300 + i * 450)); }],
+      [8.6, null],
+    ];
+  },
+};
+let playing = null;
+function startScene(tk) {
+  says.clear();
+  playing = { tk, idx: state.idx, t: 0, steps: SCENES[tk.id](), i: 0 };
+}
+function endScene(back) {
+  playing = null; gma.g.visible = false; gma.pose = 'stand';
+  tweens.length = 0;
+  [...L1.couplets.children, ...L1.doorTrees].forEach((o) => o.userData.s0 && o.scale.copy(o.userData.s0));
+  if (back) follow(state.idx);
 }
 
 let gameT = 0;
@@ -831,23 +985,29 @@ const proj = V();
 function gameFrame(dt) {
   gameT += dt;
   // tag: wait a few seconds into the shichen, then show it over its spot
-  if (hintState === 'wait' && !intro.on && !state.jump) { hintT += dt; if (hintT > SHOW_AFTER) { hintState = 'show'; hintEl.className = 'show'; renderHint(); } }
+  if (hintState === 'wait' && !intro.on && !state.jump && !playing) { hintT += dt; if (hintT > SHOW_AFTER) { hintState = 'show'; hintEl.className = 'show'; renderHint(); } }
   const tk = TASKS[state.idx];
-  if (tk && hintState !== 'off' && hintState !== 'wait') {
+  const r = renderer.domElement.getBoundingClientRect();
+  if (tk && hintState === 'show') {
     proj.copy(tk.pos).project(camera);
-    const r = renderer.domElement.getBoundingClientRect();
     const onScreen = proj.z < 1 && Math.abs(proj.x) < 1.05 && Math.abs(proj.y) < 1.05;
     hintEl.style.left = `${(proj.x * 0.5 + 0.5) * r.width + r.left}px`;
     hintEl.style.top = `${(-proj.y * 0.5 + 0.5) * r.height + r.top}px`;
     hintEl.classList.toggle('away', !onScreen);
   }
-  // a tapped task: wait for the camera to arrive, play, then let the day carry on
+  // a little scene in progress
   if (playing) {
-    playing.t += dt;
-    if (state.idx !== playing.idx) playing = null;
-    else if (playing.t > 1.3 && !playing.played) { playing.played = true; playTask(playing.tk); hintState = 'done'; hintEl.className = 'show done'; renderHint(); }
-    else if (playing.t > 4.4) { hintEl.className = ''; hintState = 'off'; playing = null; follow(state.idx); }
+    if (state.idx !== playing.idx) endScene(false);
+    else {
+      playing.t += dt;
+      while (playing && playing.i < playing.steps.length && playing.steps[playing.i][0] <= playing.t) {
+        const fn = playing.steps[playing.i++][1];
+        if (fn) fn(); else endScene(true);
+      }
+    }
   }
+  gmaFrame(dt);
+  says.update(dt, camera, r, intro.on);
   for (let i = tweens.length - 1; i >= 0; i--) {
     const w = tweens[i]; w.t += dt; if (w.t < 0) continue;
     const k = Math.min(1, w.t / w.dur), e = backOut(k);
