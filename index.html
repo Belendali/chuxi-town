@@ -156,6 +156,16 @@
   #veil b { display: block; font: normal 54px/1 "Ma Shan Zheng", serif; letter-spacing: .1em; }
   body.en #veil b { font: italic 500 46px/1 "Cormorant Garamond", serif; }
   #veil span { display: block; margin-top: 12px; font: 14px/1.4 "Noto Serif SC", serif; letter-spacing: .3em; color: rgba(241, 215, 154, .75); }
+  /* the trailer (?film) */
+  body.film header, body.film .tools, body.film #sundial, body.film #cap, body.film #hint, body.film #coach, body.film #veil, body.film #says, body.film #skip, body.film #bars, body.film #title { display: none !important; }
+  #film { position: fixed; inset: 0; z-index: 30; pointer-events: none; }
+  #film .big { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; opacity: 0; color: #fff6e6; text-shadow: 0 2px 24px rgba(30, 10, 40, .55); }
+  #film .big h1 { margin: 0; font: normal 128px/1 "Ma Shan Zheng", serif; letter-spacing: .08em; }
+  #film .big p { margin: 18px 0 0; font: 26px/1.2 "Noto Serif SC", serif; letter-spacing: .5em; opacity: .9; }
+  #film .cap { position: absolute; left: 96px; bottom: 86px; opacity: 0; color: #fff6e6; text-shadow: 0 2px 16px rgba(30, 10, 40, .6); }
+  #film .cap b { display: block; font: normal 46px/1 "Ma Shan Zheng", serif; letter-spacing: .12em; }
+  #film .cap span { display: block; margin-top: 10px; font: italic 500 22px/1 "Cormorant Garamond", serif; letter-spacing: .08em; opacity: .85; }
+  #film .url { position: absolute; left: 0; right: 0; bottom: 70px; text-align: center; opacity: 0; color: #fff6e6; font: 20px/1 "Cormorant Garamond", serif; letter-spacing: .25em; text-shadow: 0 2px 12px rgba(30, 10, 40, .6); }
   #coach { position: fixed; inset: 0; z-index: 10; pointer-events: none; opacity: 0; transition: opacity .35s; }
   #coach.show { opacity: 1; }
   #coach .ring { position: fixed; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%; border: 3px solid #fbeee0; box-shadow: 0 0 0 2px var(--red), 0 0 14px rgba(214, 58, 47, .6); box-sizing: border-box; }
@@ -265,7 +275,7 @@
   }
 </style>
 <script>
-  window.__V = '2026-12-03w';
+  window.__V = '2026-12-03x';
   (function () {
     const mods = ['main', 'town', 'people', 'fx', 'parade', 'shichen', 'landscape', 'paint', 'lanterns', 'music', 'talk'];
     const imports = {
@@ -345,6 +355,6 @@
   addEventListener('error', (e) => { document.getElementById('err').textContent += (e.message || e) + '\n'; });
   addEventListener('unhandledrejection', (e) => { document.getElementById('err').textContent += (e.reason && e.reason.stack || e.reason) + '\n'; });
 </script>
-<script type="module" src="./src/main.js?v=2026-12-03w"></script>
+<script type="module" src="./src/main.js?v=2026-12-03x"></script>
 </body>
 </html>

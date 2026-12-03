@@ -665,7 +665,9 @@ addEventListener('keydown', (e) => {
 
 // ---------- loop ----------
 const params = new URLSearchParams(location.search);
-const intro = { on: !params.has('still') && !params.has('nointro') && !params.has('t'), t: 0, dur: 13 };
+const FILM = params.has('film'); // a scripted trailer: driven frame by frame from outside, no UI
+const film = { cam: null };
+const intro = { on: !FILM && !params.has('still') && !params.has('nointro') && !params.has('t'), t: 0, dur: 13 };
 const startIdx = params.has('t') ? (+params.get('t') % 12) : intro.on ? 0 : 2;
 state.dayPos = intro.on ? 1.3 : startIdx + 0.5;
 applyShichen(startIdx, true);
@@ -720,8 +722,9 @@ function runIntro(rawDt) {
 const clock = new THREE.Clock();
 const DT_MAX = params.has('dtmax') ? +params.get('dtmax') : 0.05; // debug: let a throttled background tab still run in real time
 let first = true;
+let filmDt = 1 / 30, filmSkipRender = false;
 function frame() {
-  const rawDt = Math.min(clock.getDelta(), 0.5), dt = Math.min(rawDt, DT_MAX);
+  const rawDt = FILM ? filmDt : Math.min(clock.getDelta(), 0.5), dt = FILM ? filmDt : Math.min(rawDt, DT_MAX);
   controls.enabled = !intro.on;
   if (intro.on) runIntro(rawDt);
   else if (state.jump) {
@@ -732,7 +735,9 @@ function frame() {
     state.dayPos = (j.from + (j.to - j.from) * e) % 12;
     if (j.t >= 1) state.jump = null;
   } else if (state.auto) {
-    state.dayPos += rawDt / state.secPerShichen;
+    // once this hour's task is done (or let go), the clock hurries on to the next one
+    const tkNow = TASKS[state.idx], hurry = game.ready && !coach && !howtoOn && (!tkNow || game.done[tkNow.id] || game.skipped[tkNow.id]) && !playing && !gmaBusy ? 3 : 1;
+    state.dayPos += rawDt * hurry / state.secPerShichen;
     if ((playing || gmaBusy || (state.idx === 5 && parade.active && !parade.home)) && state.dayPos > state.idx + 0.97) state.dayPos = state.idx + 0.97; // let a little scene finish, and Grandma get home with what she carries
     if (state.dayPos >= 12) { state.dayPos = 11.999; turnTo(0); } // a new day: through the veil, not a sudden reset
     else { const idx = Math.floor(state.dayPos); if (idx !== state.idx) applyShichen(idx, false); }
@@ -776,11 +781,12 @@ function frame() {
   parade.update(dt);
   sparks.update(dt);
   smoke.update(dt);
-  composer.render();
+  if (FILM && film.cam) film.cam();
+  if (!filmSkipRender) composer.render();
   if (game.wantShot) { game.wantShot = false; game.shot = renderer.domElement.toDataURL('image/jpeg', 0.88); }
   if (game.ready) gameFrame(dt);
   if (first) { first = false; document.body.classList.add('ready'); }
-  requestAnimationFrame(frame);
+  if (!FILM) requestAnimationFrame(frame);
 }
 // ---------- 帮阿嬷过年: little things you can do for Grandma ----------
 // Optional. A few seconds into some shichen a small tag appears at the spot (her door, a stall, the altar…).
@@ -813,7 +819,7 @@ const GT = {
   },
 };
 const gt = () => GT[LANG.en ? 'en' : 'zh'];
-const SHOW_AFTER = 5;
+const SHOW_AFTER = 2;
 
 const hintEl = document.getElementById('hint'), barEl = hintEl.querySelector('.bar i');
 const HINT_DUR = 15; // seconds to decide; untapped, Grandma's task just doesn't happen this time
@@ -1382,3 +1388,71 @@ if (state.idx >= 0) gameEnter(state.idx);
 setLang(LANG.en, false);
 frame();
 window.__town = { amb, ambLevels, music, navNodes, WALLS, coachGo, coachInfo: () => coach, lad, hintInfo: () => ({ hintState, hintT, playT: playing && playing.t, howtoOn }), startScene, showHowto, TASKS, vendors, mandStall0, gma, gmaInfo: () => ({ pos: gma.pos, mode: gma.mode, path: gma.path.length, arrived: gmaArrived, vis: gma.g.visible }), game, state, jumpTo, agents, town, camera, controls, intro, focus, fest, runners, parade };
+
+// ---------- the trailer (?film): five shots, dawn to midnight, ~10 seconds ----------
+// Rendered offline: the capture script calls __film.cut(i) then __film.step(t) once per frame and screenshots.
+if (FILM) {
+  document.body.classList.add('film');
+  state.auto = false; syncAuto();
+  const ov = document.createElement('div'); ov.id = 'film';
+  ov.innerHTML = '<div class="big"><h1></h1><p></p></div><div class="cap"><b></b><span></span></div><div class="url"></div>';
+  document.body.appendChild(ov);
+  const $ = (q) => ov.querySelector(q);
+  const ease = (x) => x * x * (3 - 2 * x), C = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
+  const fade = (t, a, b, k = 0.35) => C(Math.min((t - a) / k, (b - t) / k), 0, 1); // in at a, out at b
+  const setHour = (dp) => { state.dayPos = dp; };
+  const cap = (t, zh, en, a, b) => { $('.cap b').textContent = zh; $('.cap span').textContent = en; $('.cap').style.opacity = fade(t, a, b); $('.cap').style.transform = `translateY(${(1 - fade(t, a, b)) * 8}px)`; };
+  const big = (t, h, p, a, b) => { $('.big h1').textContent = h; $('.big p').textContent = p; const o = fade(t, a, b, 0.5); $('.big').style.opacity = o; $('.big').style.letterSpacing = `${(1 - o) * 0.2}em`; };
+  const clear = () => { $('.cap').style.opacity = 0; $('.big').style.opacity = 0; $('.url').style.opacity = 0; };
+  const lionAt = (s) => parade.at(s);
+  const SHOTS = [
+    { // dawn: down out of the sky over the mountains and the waking town
+      dur: 2.4, idx: 1, pre: 5,
+      at(t) { const u = ease(t / this.dur); setHour(1.12 + 0.35 * u);
+        film.cam = () => placeCam(V(0, 0, lerp(-10, -5, u)), HOME.az + lerp(0.45, 0.18, u), lerp(1.0, 1.16, u), lerp(230, 125, u));
+        clear(); big(t, '除夕小镇', '一个潮汕小镇的除夕', 0.35, 2.2); },
+    },
+    { // the flower market: low and slow down the street between the stalls
+      dur: 2.0, idx: 3, pre: 8,
+      at(t) { const u = ease(t / this.dur); setHour(3.35 + 0.05 * u);
+        film.cam = () => placeCam(V(lerp(-4, -11, u), 1.2, 12.9), Math.PI / 2 + 0.28, 1.24, 15);
+        clear(); cap(t, '巳时 · 花街', 'The flower market', 0.25, 1.85); },
+    },
+    { // the lion comes out across the plaza, drums going: a low tracking shot in front of it
+      dur: 2.0, idx: 5, pre: 1.5,
+      setup() { parade.s = 9.5; parade.t = 3; },
+      at(t) { setHour(5.35);
+        film.cam = () => { const p = parade.lionPos; placeCam(V(p.x * 0.7 + 0.3, 1.0, p.z + 1.2), 0.32 - t * 0.06, 1.28, 11.5 - t * 0.8); };
+        clear(); cap(t, '未时 · 醒狮', 'The lion dance', 0.25, 1.85); },
+    },
+    { // dusk falls over the reunion dinner: the lanterns come on as we circle the courtyard
+      dur: 2.0, idx: 8, pre: 4,
+      at(t) { const u = ease(t / this.dur); setHour(7.72 + 0.75 * u);
+        film.cam = () => placeCam(V(-22, 0.8, -9), lerp(-0.25, 0.25, u), lerp(1.02, 1.1, u), lerp(21, 17, u));
+        clear(); cap(t, '戌时 · 围炉', 'The reunion dinner', 0.25, 1.85); },
+    },
+    { // midnight: the whole town under fireworks, and the title
+      dur: 1.9, idx: 10, pre: 1.5,
+      setup() { this.fired = 0; },
+      at(t) { setHour(10.15 + 0.03 * t);
+        const hues = [0xffd060, 0xff4a6a, 0xff9a3a, 0xffffff, 0xff7ad0, 0x5ad0ff];
+        while (this.fired < 26 && this.fired * 0.035 <= t) { sparks.rocket(-30 + Math.random() * 60, -30 + Math.random() * 36, 17 + Math.random() * 12, hues[this.fired % hues.length]); this.fired++; }
+        if (!this.ring && t > 0.75) { this.ring = true; for (let k = 0; k < 8; k++) sparks.burst(-26 + k * 7.4, 22 + (k % 2) * 4, -12 + (k % 3) * 3, hues[k % hues.length], 240, 11); sparks.burst(2, 29, -10, 0xffd060, 380, 14); }
+        film.cam = () => placeCam(V(2, 9, -4), HOME.az + 0.28 - t * 0.04, lerp(1.24, 1.2, t / 2), lerp(98, 90, t / 2));
+        clear(); big(t, '除夕小镇', '帮阿嬷，过个年', 0.55, 9);
+        $('.url').textContent = 'belendali.github.io/chuxi-town'; $('.url').style.opacity = fade(t, 0.9, 9, 0.4); },
+    },
+  ];
+  let cur = null;
+  window.__film = {
+    shots: SHOTS.map((x) => x.dur),
+    cut(i) { // set the hour behind the cut, let the town run a few seconds, then hold
+      cur = SHOTS[i]; cur.ring = false; says.clear();
+      applyShichen(cur.idx, true); setHour(cur.idx + 0.5);
+      if (cur.setup) cur.setup();
+      filmSkipRender = true; for (let k = 0; k < cur.pre * 30; k++) { cur.at(0); frame(); } filmSkipRender = false;
+      if (cur.setup) cur.setup();
+    },
+    step(t) { cur.at(t); frame(); },
+  };
+}
