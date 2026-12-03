@@ -64,7 +64,7 @@ export class Sparks {
         if (kind[i] === 1) {
           const hex = this.rocketHex?.get(i) ?? 0xff5577;
           this.rocketHex?.delete(i);
-          this.burst(pos[k], pos[k + 1], pos[k + 2], hex);
+          this.burst(pos[k], pos[k + 1], pos[k + 2], hex); if (this.onBurst) this.onBurst(pos[k], pos[k + 1], pos[k + 2]);
         }
         continue;
       }

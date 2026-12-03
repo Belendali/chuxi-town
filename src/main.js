@@ -14,6 +14,7 @@ import { makeTerrace, makeLake, makeMountains, makeSky, makeClouds, DISC, rimR }
 import { PaintShader } from './paint.js';
 import { buildFestival, makeLotusLantern } from './lanterns.js';
 import { createMusic } from './music.js';
+import { createAmbience } from './ambience.js';
 import { createSays, personLine, vendorLine, note, coupletLine, gmaLine, ambLine, callLine } from './talk.js';
 
 // ---------- renderer / camera ----------
@@ -453,6 +454,7 @@ function events(dt, idx, p) {
   }
   // firecrackers: a short string at noon offerings, a long roaring one at midnight
   const fcActive = (idx === 4 && p > 0.35 && p < 0.65) || idx === 10;
+  crackling = false;
   town.fcLight.intensity = 0;
   if (fcActive) {
     const segs = town.firecracker.segs;
@@ -463,6 +465,7 @@ function events(dt, idx, p) {
     const top = town.firecracker.top;
     const fire = V(top.x + 0.05, top.y - 0.25 - (segs.length - k) * 0.12, top.z);
     if (state.burnt < segs.length) {
+      crackling = true;
       sparks.crackle(fire.x, fire.y, fire.z, 14);
       acc.crack += dt;
       if (acc.crack > 0.08) { acc.crack = 0; smoke.emit(fire, { size: 0.9, rise: 1.4, life: 3, opacity: 0.55, color: 0xdcd6cf, spread: 0.6 }); }
@@ -598,6 +601,24 @@ musicBtn.onclick = (e) => {
   music.setOn(!music.on); syncMusic();
   try { localStorage.setItem('chuxiMusic', music.on ? 'on' : 'off'); } catch (err) { /* private mode */ }
 };
+// ---- the town's sounds: louder where the camera is looking, and when zoomed in ----
+const amb = createAmbience(music);
+let crackling = false;
+function ambLevels() {
+  const tg = controls.target, C = THREE.MathUtils.clamp;
+  const close = C(1.3 - camera.position.distanceTo(tg) / 80, 0.15, 1);
+  let n = 0; for (const a of crowd) if (a.g.visible && Math.abs(a.pos.x - tg.x) < 14 && Math.abs(a.pos.z - tg.z) < 14) n++;
+  const idx = state.idx, din = [town.courtyard.center, ...town.dinners.map((d) => d.center)].reduce((m, p) => Math.min(m, p.distanceTo(tg)), 99);
+  return {
+    crowd: C(n / 16, 0, 1) * close * (idx === 0 || idx === 11 ? 0.4 : 1),
+    lion: parade.active && !parade.home ? C(1 - parade.lionPos.distanceTo(tg) / 50, 0.1, 1) * (0.55 + 0.45 * close) : 0,
+    dinner: idx === 8 ? C(1 - din / 28, 0, 1) * (0.4 + 0.6 * close) : 0,
+    crackle: crackling ? C(1 - town.firecracker.top.distanceTo(tg) / 70, 0.2, 1) : 0,
+    distant: idx >= 1 ? (idx >= 9 ? 1 : 0.45) : 0, // strings going off somewhere in town, more as midnight nears
+  };
+}
+sparks.onBurst = (x, y, z) => amb.boom(camera.position.distanceTo(V(x, y, z)));
+{ const rocket = sparks.rocket.bind(sparks); sparks.rocket = (x, z, topY, hex) => { rocket(x, z, topY, hex); if (Math.random() < 0.6) amb.whistle(camera.position.distanceTo(V(x, 1, z))); }; }
 const wake = () => { if (music.on && !music.started) music.start(); };
 addEventListener('pointerdown', wake, true); addEventListener('keydown', wake, true);
 langBtn.onclick = (e) => { e.stopPropagation(); setLang(!LANG.en, true); };
@@ -751,6 +772,7 @@ function frame() {
   if (game.ready) vendorBreaks(dt);
   fest.update(dt, state.idx, night);
   music.setNight(night);
+  if (!intro.on) amb.set(ambLevels());
   parade.update(dt);
   sparks.update(dt);
   smoke.update(dt);
@@ -1359,4 +1381,4 @@ if (state.idx >= 0) gameEnter(state.idx);
 
 setLang(LANG.en, false);
 frame();
-window.__town = { navNodes, WALLS, coachGo, coachInfo: () => coach, lad, hintInfo: () => ({ hintState, hintT, playT: playing && playing.t, howtoOn }), startScene, showHowto, TASKS, vendors, mandStall0, gma, gmaInfo: () => ({ pos: gma.pos, mode: gma.mode, path: gma.path.length, arrived: gmaArrived, vis: gma.g.visible }), game, state, jumpTo, agents, town, camera, controls, intro, focus, fest, runners, parade };
+window.__town = { amb, ambLevels, music, navNodes, WALLS, coachGo, coachInfo: () => coach, lad, hintInfo: () => ({ hintState, hintT, playT: playing && playing.t, howtoOn }), startScene, showHowto, TASKS, vendors, mandStall0, gma, gmaInfo: () => ({ pos: gma.pos, mode: gma.mode, path: gma.path.length, arrived: gmaArrived, vis: gma.g.visible }), game, state, jumpTo, agents, town, camera, controls, intro, focus, fest, runners, parade };

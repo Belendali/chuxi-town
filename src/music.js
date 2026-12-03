@@ -80,7 +80,11 @@ export function createMusic() {
     }
   }
 
+  let sfx = null;
   const api = {
+    // a bus for the town's sounds, under the same on/off switch as the music
+    get ctx() { return ctx; },
+    bus() { if (!ctx) return null; if (!sfx) { sfx = ctx.createGain(); sfx.gain.value = 1; sfx.connect(master); } return sfx; },
     get on() { return on; },
     get started() { return started; },
     start() {
