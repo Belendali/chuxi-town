@@ -88,7 +88,7 @@ export function buildFestival(scene) {
     for (const wx of [-0.5, 0.5]) for (const s of [-1, 1]) wh.push(new THREE.TorusGeometry(0.22, 0.05, 5, 12).translate(wx, 0.22, s * 0.5));
     r.add(mesh(mergeGeometries(wh), toon(C.wood)));
     r.add(mesh(new THREE.BoxGeometry(1.3, 0.06, 1.0).translate(0, 0.34, 0), toon(C.wood)));
-    r.position.set(x, 0, z); r.rotation.y = ry; G.add(r);
+    r.position.set(x, 0, z); r.rotation.y = ry; r.userData.rabbit = true; G.add(r);
   }
 
   // ---- lotus lamps floating on the lake (night only) ----

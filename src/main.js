@@ -1415,14 +1415,14 @@ if (FILM) {
     { // the flower market: low and slow down the street between the stalls
       dur: 2.0, idx: 3, pre: 8,
       at(t) { const u = ease(t / this.dur); setHour(3.35 + 0.05 * u);
-        film.cam = () => placeCam(V(lerp(-4, -11, u), 1.2, 12.9), Math.PI / 2 + 0.28, 1.24, 15);
+        film.cam = () => placeCam(V(lerp(-3, -10, u), 1.0, 12.9), Math.PI / 2 + 0.2, lerp(1.0, 1.06, u), lerp(19, 17, u));
         clear(); cap(t, '巳时 · 花街', 'The flower market', 0.25, 1.85); },
     },
     { // the lion comes out across the plaza, drums going: a low tracking shot in front of it
       dur: 2.0, idx: 5, pre: 1.5,
       setup() { parade.s = 9.5; parade.t = 3; },
       at(t) { setHour(5.35);
-        film.cam = () => { const p = parade.lionPos; placeCam(V(p.x * 0.7 + 0.3, 1.0, p.z + 1.2), 0.32 - t * 0.06, 1.28, 11.5 - t * 0.8); };
+        film.cam = () => { const p = parade.lionPos; placeCam(V(p.x * 0.8 + 0.2, 1.1, p.z + 0.2), 0.12 - t * 0.08, 0.98 + t * 0.02, 10 - t * 0.9); };
         clear(); cap(t, '未时 · 醒狮', 'The lion dance', 0.25, 1.85); },
     },
     { // dusk falls over the reunion dinner: the lanterns come on as we circle the courtyard
@@ -1432,7 +1432,7 @@ if (FILM) {
         clear(); cap(t, '戌时 · 围炉', 'The reunion dinner', 0.25, 1.85); },
     },
     { // midnight: the whole town under fireworks, and the title
-      dur: 1.9, idx: 10, pre: 1.5,
+      dur: 2.3, idx: 10, pre: 1.5,
       setup() { this.fired = 0; },
       at(t) { setHour(10.15 + 0.03 * t);
         const hues = [0xffd060, 0xff4a6a, 0xff9a3a, 0xffffff, 0xff7ad0, 0x5ad0ff];
@@ -1447,7 +1447,7 @@ if (FILM) {
   window.__film = {
     shots: SHOTS.map((x) => x.dur),
     cut(i) { // set the hour behind the cut, let the town run a few seconds, then hold
-      cur = SHOTS[i]; cur.ring = false; says.clear();
+      cur = SHOTS[i]; cur.ring = false; says.clear(); clouds.group.visible = i !== 0; /* the aerial flies through the cloud ring */ scene.traverse((o) => { if (o.userData.rabbit) o.visible = i !== 2; }); /* the lion heads straight at one */
       applyShichen(cur.idx, true); setHour(cur.idx + 0.5);
       if (cur.setup) cur.setup();
       filmSkipRender = true; for (let k = 0; k < cur.pre * 30; k++) { cur.at(0); frame(); } filmSkipRender = false;
