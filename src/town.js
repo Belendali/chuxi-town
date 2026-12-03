@@ -132,8 +132,20 @@ function stripeMat(color) {
   });
   return toon(0xffffff, { unique: true, map: t });
 }
-function textTex(text, vertical, bg = '#d42a26', fg = '#f6cf62') {
-  const n = text.length, W = vertical ? 64 : 64 * n, H = vertical ? 64 * n : 64;
+function textTex(text, vertical, bg = '#d42a26', fg = '#f6cf62', aspect = 0) {
+  const n = text.length;
+  if (aspect) { // drawn at the plane's own proportions, so the characters are never stretched or clipped
+    const W = vertical ? 96 : Math.round(96 * aspect), H = vertical ? Math.round(96 / aspect) : 96;
+    const step = ((vertical ? H : W) - 20) / n, fs = Math.min((vertical ? W : H) * 0.7, step * 0.84);
+    return canvasTex(W, H, (g) => {
+      g.fillStyle = bg; g.fillRect(0, 0, W, H);
+      g.strokeStyle = 'rgba(246,207,98,0.6)'; g.lineWidth = 3; g.strokeRect(5, 5, W - 10, H - 10);
+      g.fillStyle = fg; g.font = `${fs}px "Ma Shan Zheng", "Noto Serif SC", serif`;
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      for (let i = 0; i < n; i++) g.fillText(text[i], vertical ? W / 2 : 10 + step * (i + 0.5), vertical ? 10 + step * (i + 0.5) + fs * 0.04 : H / 2 + fs * 0.04);
+    }, false);
+  }
+  const W = vertical ? 64 : 64 * n, H = vertical ? 64 * n : 64;
   return canvasTex(W, H, (g) => {
     g.fillStyle = bg; g.fillRect(0, 0, W, H);
     g.strokeStyle = 'rgba(246,207,98,0.55)'; g.lineWidth = 3; g.strokeRect(4, 4, W - 8, H - 8);
@@ -143,9 +155,9 @@ function textTex(text, vertical, bg = '#d42a26', fg = '#f6cf62') {
   }, false);
 }
 const texMats = new Map();
-function textMat(text, vertical, bg, fg) {
-  const k = text + vertical + bg;
-  if (!texMats.has(k)) texMats.set(k, toon(0xffffff, { unique: true, map: textTex(text, vertical, bg, fg) }));
+function textMat(text, vertical, bg, fg, aspect = 0) {
+  const k = text + vertical + bg + aspect;
+  if (!texMats.has(k)) texMats.set(k, toon(0xffffff, { unique: true, map: textTex(text, vertical, bg, fg, aspect) }));
   return texMats.get(k);
 }
 
@@ -325,11 +337,19 @@ export function makeHouse(o = {}) {
   g.add(box(w - 0.2, 0.07, 0.16, toon(C.teal), 0, T - 0.48, fz + 0.08));
   // door
   g.add(box(2.3, 2.7, 0.16, toon(o.accent2 ?? C.pink), 0, base + 1.35, fz + 0.05));
-  // door gods on the two leaves
-  for (const sx of [-1, 1]) g.add(box(0.5, 0.9, 0.04, toon(sx < 0 ? 0xc93a2e : 0xd8a23a), sx * 0.42, base + 1.25, fz + 0.17));
-  g.add(box(1.7, 2.35, 0.2, toon(C.wood), 0, base + 1.18, fz + 0.06));
+  // a dark doorway behind two hinged leaves (door gods, knockers, 福 across the middle) that can swing open
+  g.add(box(1.7, 2.35, 0.02, toon(0x1e1410), 0, base + 1.18, fz + 0.14));
+  const leaves = [];
+  for (const sx of [-1, 1]) {
+    const pv = new THREE.Group(); pv.position.set(sx * 0.85, base + 1.27, fz + 0.18); g.add(pv);
+    pv.add(box(0.85, 2.2, 0.08, toon(C.wood), -sx * 0.425, 0, 0));
+    pv.add(box(0.5, 0.9, 0.04, toon(sx < 0 ? 0xc93a2e : 0xd8a23a), -sx * 0.43, -0.02, 0.05));
+    const plate = mesh(new THREE.CircleGeometry(0.09, 10), toon(C.gold), false, false); plate.position.set(-sx * 0.65, 0.03, 0.045); pv.add(plate);
+    const ring = mesh(new THREE.TorusGeometry(0.08, 0.018, 4, 12), toon(0xc8902a), false, false); ring.position.set(-sx * 0.65, -0.07, 0.055); pv.add(ring);
+    leaves.push(pv);
+  }
   const fu = mesh(new THREE.PlaneGeometry(0.62, 0.62), textMat('福', true), false, false);
-  fu.position.set(0, base + 1.55, fz + 0.17); fu.rotation.z = Math.PI / 4; g.add(fu);
+  fu.position.set(0.85, 0.28, 0.06); fu.rotation.z = Math.PI / 4; leaves[0].add(fu);
   g.add(box(2.6, 0.2, 0.9, toon(C.cream), 0, 0.1, fz + 0.75));
   // granite door frame, threshold, a second step and brass knockers
   const granite = toon(0xd8d0c2);
@@ -337,15 +357,11 @@ export function makeHouse(o = {}) {
   for (const sx of [-1, 1]) g.add(box(0.26, 2.7, 0.22, granite, sx * 1.29, base + 1.35, fz + 0.09));
   g.add(box(2.4, 0.16, 0.3, granite, 0, base + 0.08, fz + 0.18));
   g.add(box(3.0, 0.12, 0.5, toon(0xcfc6b6), 0, 0.06, fz + 1.35));
-  for (const sx of [-1, 1]) {
-    const plate = mesh(new THREE.CircleGeometry(0.09, 10), toon(C.gold), false, false); plate.position.set(sx * 0.2, base + 1.3, fz + 0.205); g.add(plate);
-    const ring = mesh(new THREE.TorusGeometry(0.08, 0.018, 4, 12), toon(0xc8902a), false, false); ring.position.set(sx * 0.2, base + 1.2, fz + 0.215); g.add(ring);
-  }
   // windows: square lattice, round moon windows, and an upper row on tall houses
   const winY = o.upper ? base + 1.6 : base + wallH * 0.52;
   if (w >= 7) {
     for (const sx of [-1, 1]) {
-      const x = sx * w * 0.3;
+      const x = sx * Math.max(w * 0.3, 2.75); // clear of the couplet scrolls
       if (o.round) {
         g.add(mesh(new THREE.CylinderGeometry(0.78, 0.78, 0.12, 20).rotateX(Math.PI / 2).translate(x, winY, fz + 0.04), toon(o.accent ?? C.pink)));
         g.add(mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.16, 20).rotateX(Math.PI / 2).translate(x, winY, fz + 0.05), glow.window));
@@ -377,17 +393,18 @@ export function makeHouse(o = {}) {
   // couplets (hidden until 卯时)
   const cp = COUPLETS[o.couplet ?? 0];
   const couplets = new THREE.Group();
+  // on the outermost face: the scrolls just outside the granite door posts, the banner on the front of the lintel
   for (const sx of [-1, 1]) {
-    const p = mesh(new THREE.PlaneGeometry(0.42, 2.0), textMat(sx < 0 ? cp[1] : cp[0], true), false, false);
-    p.position.set(sx * 1.42, base + 1.35, fz + 0.1); couplets.add(p);
+    const p = mesh(new THREE.PlaneGeometry(0.4, 2.0), textMat(sx < 0 ? cp[1] : cp[0], true, undefined, undefined, 0.4 / 2.0), false, false);
+    p.position.set(sx * 1.66, base + 1.3, fz + 0.24); couplets.add(p);
   }
-  const top = mesh(new THREE.PlaneGeometry(2.0, 0.42), textMat(cp[2], false), false, false);
-  top.position.set(0, base + 2.95, fz + 0.1); couplets.add(top);
+  const top = mesh(new THREE.PlaneGeometry(1.9, 0.38), textMat(cp[2], false, undefined, undefined, 1.9 / 0.38), false, false);
+  top.position.set(0, base + 2.84, fz + 0.245); couplets.add(top);
   couplets.visible = false; g.add(couplets);
   // lanterns
   const lanterns = [];
   for (const sx of [-1, 1]) {
-    const l = makeLantern(0.4); l.position.set(sx * 1.95, T - 1.0, fz + 0.55); g.add(l); lanterns.push(l);
+    const l = makeLantern(0.4); l.position.set(sx * 2.25, T - 0.95, fz + 0.55); g.add(l); lanterns.push(l);
   }
   // roof + gables
   const roof = buildRoof(w, d, rh, { curl, ornate: o.ornate, ridge: o.ridge, dragons: o.dragons ?? 0.55, under: o.under, tone: o.tone });
@@ -416,7 +433,7 @@ export function makeHouse(o = {}) {
     const t = makeMandarin(0.85); t.position.set(sx * 2.0, base, fz + 1.35); t.visible = false; g.add(t); doorTrees.push(t);
   }
   g.userData.talk = 'house';
-  return { group: g, cp, doorLocal: V(0, 0, fz + 2.4), couplets, lanterns, doorTrees, smokeLocal: V(w * 0.22, T + rh * 0.9, -d * 0.25), w, d };
+  return { group: g, cp, leaves, doorLocal: V(0, 0, fz + 2.4), couplets, lanterns, doorTrees, smokeLocal: V(w * 0.22, T + rh * 0.9, -d * 0.25), w, d };
 }
 
 // ---------- plants & props ----------

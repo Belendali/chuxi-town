@@ -72,17 +72,23 @@ export const SHICHEN = [
       const { parade } = api;
       const n = 30;
       for (let i = 0; i < n; i++) {
-        const { p, tan } = parade.at((i / n) * parade.L);
+        const a0 = parade.lapStart + 6, a1 = parade.lapEnd - 6; // along the lap, not by the hall steps
+        const { p, tan } = parade.at(a0 + (i / n) * (a1 - a0));
         const side = i % 2 ? 1 : -1, off = 2.3 + Math.random() * 0.9;
         const q = V(p.x + tan.z * side * off, 0, p.z - tan.x * side * off);
         const a = api.take(1, (x) => !x.vendor)[0];
         if (!a) break;
         a.goTo(q, p, inst, (x) => Math.random() < 0.35 && (x.anim = 'cheer'));
       }
+      // kids wait on the square for the lion to come out, chase it round the lap, and stop when it goes back in
+      const WAIT = [[-6.5, 1.8], [-5.5, 0.8], [5.5, 1.8], [6.5, 0.8], [-7.5, 2.6]];
       api.kids(5).forEach((a, i) => {
         a.reset(); a.g.visible = true;
-        if (inst) a.g.position.copy(parade.lionPos);
+        const wait = P(...WAIT[i]);
+        if (inst) a.g.position.copy(wait);
         a.chase = () => {
+          const ls = parade.s + 6;
+          if (ls < parade.lapStart + 2 || ls > parade.lapEnd - 3) return wait.clone();
           const L = parade.lionPos, r = parade.lion.g.rotation.y;
           return V(L.x - Math.sin(r) * (2.5 + i * 0.8) + (i - 2) * 0.5, 0, L.z - Math.cos(r) * (2.5 + i * 0.8));
         };

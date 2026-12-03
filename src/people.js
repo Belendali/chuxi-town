@@ -14,16 +14,21 @@ const PANTS = [0x2e2a33, 0x3b3550, 0x4a3a30, 0x2a3a4a];
 const G = {};
 function geos() {
   if (G.leg) return G;
-  G.leg = new THREE.CylinderGeometry(0.095, 0.08, 0.7, 7).translate(0, -0.35, 0);
-  G.shoe = new THREE.SphereGeometry(0.11, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.95, 0.7, 1.5).translate(0, -0.72, 0.04);
+  // limbs in two parts with a round joint between, so knees and elbows can bend
+  G.thigh = new THREE.CylinderGeometry(0.095, 0.086, 0.36, 7).translate(0, -0.18, 0);
+  G.knee = new THREE.SphereGeometry(0.087, 8, 6);
+  G.shin = new THREE.CylinderGeometry(0.084, 0.076, 0.34, 7).translate(0, -0.17, 0);
+  G.shoe = new THREE.SphereGeometry(0.11, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.95, 0.7, 1.5).translate(0, -0.36, 0.04);
   G.body = new THREE.CylinderGeometry(0.26, 0.36, 0.82, 12).translate(0, 0.04, 0);
   G.hem = new THREE.CylinderGeometry(0.36, 0.42, 0.16, 12).translate(0, -0.42, 0);
   G.gown = new THREE.CylinderGeometry(0.36, 0.44, 0.75, 12).translate(0, -0.78, 0);
   G.skirt = new THREE.CylinderGeometry(0.33, 0.5, 0.82, 14).translate(0, -0.78, 0);
   G.pleats = mergeGeometries(Array.from({ length: 7 }, (_, i) => { const a = (i / 7) * Math.PI * 2; return new THREE.BoxGeometry(0.035, 0.8, 0.02).rotateY(-a).translate(Math.sin(a) * 0.43, -0.78, Math.cos(a) * 0.43); }));
-  G.arm = new THREE.CylinderGeometry(0.075, 0.1, 0.58, 7).translate(0, -0.29, 0);
-  G.cuff = new THREE.CylinderGeometry(0.105, 0.105, 0.07, 8).translate(0, -0.55, 0);
-  G.hand = new THREE.SphereGeometry(0.075, 8, 6).translate(0, -0.64, 0);
+  G.upperArm = new THREE.CylinderGeometry(0.09, 0.1, 0.3, 7).translate(0, -0.15, 0);
+  G.elbow = new THREE.SphereGeometry(0.088, 8, 6);
+  G.foreArm = new THREE.CylinderGeometry(0.076, 0.088, 0.28, 7).translate(0, -0.14, 0);
+  G.cuff = new THREE.CylinderGeometry(0.105, 0.105, 0.07, 8).translate(0, -0.27, 0);
+  G.hand = new THREE.SphereGeometry(0.075, 8, 6).translate(0, -0.36, 0);
   G.neck = new THREE.CylinderGeometry(0.085, 0.095, 0.14, 8);
   G.head = new THREE.SphereGeometry(0.3, 18, 14);
   G.ears = mergeGeometries([-1, 1].map((sx) => new THREE.SphereGeometry(0.06, 6, 5).scale(0.5, 1, 0.8).translate(sx * 0.29, -0.01, 0)));
@@ -62,7 +67,10 @@ export function makeFigure(o = {}) {
   const outfit = o.outfit ?? (kid ? 'pants' : style === 'melon' ? 'gown' : (style === 'bun' || style === 'braid') && Math.random() < 0.6 ? 'skirt' : 'pants');
   const legMat = toon(o.pants ?? pick(PANTS)), shoeMat = toon(pick([0x1d1a1e, 0x2b2622, 0x7a2a2a]));
   const legs = [-0.12, 0.12].map((x) => {
-    const l = new THREE.Group(); l.position.set(x, 0.74, 0); l.add(mesh(G.leg, legMat), mesh(G.shoe, shoeMat, false, false)); inner.add(l); return l;
+    const l = new THREE.Group(); l.position.set(x, 0.74, 0); l.add(mesh(G.thigh, legMat)); inner.add(l);
+    const knee = new THREE.Group(); knee.position.y = -0.36; l.add(knee);
+    knee.add(mesh(G.knee, legMat, false, false), mesh(G.shin, legMat), mesh(G.shoe, shoeMat, false, false));
+    l.userData.knee = knee; return l;
   });
   const bodyMat = toon(o.shirt ?? pick(OLD_CLOTHES), { unique: true });
   const trimMat = toon(pick(TRIM));
@@ -79,7 +87,10 @@ export function makeFigure(o = {}) {
   const skinMat = toon(o.skin ?? pick(SKIN));
   const arms = [-0.34, 0.34].map((x) => {
     const a = new THREE.Group(); a.position.set(x, 1.6, 0); a.rotation.z = x < 0 ? -0.1 : 0.1;
-    a.add(mesh(G.arm, bodyMat), mesh(G.cuff, trimMat, false, false), mesh(G.hand, skinMat, false, false)); inner.add(a); return a;
+    a.add(mesh(G.upperArm, bodyMat)); inner.add(a);
+    const el = new THREE.Group(); el.position.y = -0.29; a.add(el);
+    el.add(mesh(G.elbow, bodyMat, false, false), mesh(G.foreArm, bodyMat), mesh(G.cuff, trimMat, false, false), mesh(G.hand, skinMat, false, false));
+    a.userData.elbow = el; return a;
   });
   const neck = mesh(G.neck, skinMat, false, false); neck.position.y = 1.72; inner.add(neck);
   const head = new THREE.Group(); head.position.y = 1.98; inner.add(head);
@@ -187,6 +198,7 @@ export class Agent {
     this.g = this.fig.g;
     this.home = home; this.kid = kid;
     this.speed = kid ? 2.7 : 1.8 + Math.random() * 0.6;
+    this.calm = this.fig.elder; // older folk: steadier steps, no jumping about
     this.path = []; this.mode = 'hidden'; this.area = null; this.wait = 0; this.look = null;
     this.t = Math.random() * 10; this.item = null; this.sitting = false; this.anim = null; this.onArrive = null;
     this.oldColor = new THREE.Color(this.fig.bodyMat.color);
@@ -224,7 +236,7 @@ export class Agent {
   sit(on, look) {
     this.sitting = on;
     this.fig.inner.position.y = on ? -0.3 : 0;
-    this.fig.legs.forEach((l) => (l.rotation.x = on ? -1.45 : 0));
+    this.fig.legs.forEach((l) => { l.rotation.x = on ? -1.45 : 0; l.userData.knee.rotation.x = on ? 1.45 : 0; });
     if (look) this.look = look;
   }
   leaveHome() {
@@ -338,48 +350,62 @@ export class Agent {
     } else if (this.look) this.faceLook(false, dt);
 
     // limbs
-    const [lL, lR] = this.fig.legs, [aL, aR] = this.fig.arms;
+    const [lL, lR] = this.fig.legs, [aL, aR] = this.fig.arms, calm = this.calm;
+    // stride follows walking speed; the knee folds as each leg swings through
+    const f = this.kid ? 13 : THREE.MathUtils.clamp(this.speed * 3.4, 6, 11), ph = this.t * f;
     if (!this.sitting) {
-      const sw = moving ? Math.sin(this.t * (this.kid ? 13 : 10)) * 0.6 : 0;
+      const amp = calm ? 0.42 : 0.6, sw = moving ? Math.sin(ph) * amp : 0;
+      const kL = moving ? Math.max(0, -Math.cos(ph)) * (calm ? 0.55 : 0.8) + 0.08 : 0.04, kR = moving ? Math.max(0, Math.cos(ph)) * (calm ? 0.55 : 0.8) + 0.08 : 0.04;
       lL.rotation.x += (sw - lL.rotation.x) * 0.3; lR.rotation.x += (-sw - lR.rotation.x) * 0.3;
-      pos.y = moving ? Math.abs(Math.sin(this.t * (this.kid ? 13 : 10))) * 0.07 : 0;
+      lL.userData.knee.rotation.x += (kL - lL.userData.knee.rotation.x) * 0.3; lR.userData.knee.rotation.x += (kR - lR.userData.knee.rotation.x) * 0.3;
+      pos.y = moving ? Math.abs(Math.sin(ph)) * (calm ? 0.025 : 0.06) : 0;
     }
-    let al = moving ? -Math.sin(this.t * 10) * 0.5 : 0, ar = -al;
-    if (this.item) { al = ar = -1.1; }
+    let al = moving ? -Math.sin(ph) * (calm ? 0.32 : 0.5) : 0, ar = -al;
+    let el = moving ? -0.35 : -0.12, er = el; // elbows: a natural soft bend
+    if (this.item) { al = ar = -1.1; el = er = -0.55; }
     switch (this.anim) {
-      case 'cheer': al = -2.7 + Math.sin(this.t * 9) * 0.3; ar = -2.7 + Math.cos(this.t * 9) * 0.3; pos.y = Math.max(0, Math.sin(this.t * 7)) * 0.25; break;
-      case 'paste': al = -2.5; ar = -2.3 + Math.sin(this.t * 4) * 0.2; break;
-      case 'bow': this.fig.inner.rotation.x = Math.max(0, Math.sin(this.t * 1.6)) * 0.45; al = ar = -0.9; break;
-      case 'sweep': al = ar = -0.8 + Math.sin(this.t * 5) * 0.4; this.fig.inner.rotation.y = Math.sin(this.t * 5) * 0.25; break;
-      case 'eat': ar = -1.2 + Math.max(0, Math.sin(this.t * 3 + this.home.door.x)) * 0.6; al = -0.4; break;
+      case 'cheer':
+        if (calm) { al = -2.0 + Math.sin(this.t * 4) * 0.15; ar = -2.0 + Math.cos(this.t * 4) * 0.15; el = er = -0.45; pos.y = Math.max(0, Math.sin(this.t * 4)) * 0.04; }
+        else { al = -2.7 + Math.sin(this.t * 9) * 0.3; ar = -2.7 + Math.cos(this.t * 9) * 0.3; el = er = -0.25; pos.y = Math.max(0, Math.sin(this.t * 7)) * 0.25; }
+        break;
+      case 'paste': al = -2.4; ar = -2.2 + Math.sin(this.t * 4) * 0.2; el = -0.5; er = -0.35; break;
+      case 'bow': this.fig.inner.rotation.x = Math.max(0, Math.sin(this.t * 1.6)) * 0.45; al = ar = -0.7; el = er = -0.9; break;
+      case 'sweep': al = ar = -0.7 + Math.sin(this.t * 5) * 0.35; el = er = -0.5; this.fig.inner.rotation.y = Math.sin(this.t * 5) * 0.25; break;
+      case 'eat': ar = -0.5 + Math.max(0, Math.sin(this.t * 3 + this.home.door.x)) * 0.3; er = -1.7 + Math.max(0, Math.sin(this.t * 3 + this.home.door.x)) * 0.5; al = -0.3; el = -0.9; break;
       case 'vend': { // call out, offer goods, nod, glance around
         const ph = (this.t * 0.45 + this.home.door.x * 0.13) % 4;
-        if (ph < 1) { ar = -2.5 + Math.sin(this.t * 7) * 0.3; al = -0.3; }
-        else if (ph < 2) { al = ar = -1.35; this.fig.inner.rotation.x += (0.12 - this.fig.inner.rotation.x) * 0.1; }
-        else if (ph < 3) { al = ar = -0.25; this.fig.inner.rotation.x = Math.max(0, Math.sin(this.t * 5)) * 0.12; }
-        else { ar = -0.6; al = -0.2; this.fig.inner.rotation.y = Math.sin(this.t * 1.3) * 0.45; this.fig.inner.rotation.x *= 0.9; }
+        if (ph < 1) { ar = -2.3 + Math.sin(this.t * 7) * 0.3; er = -0.6; al = -0.3; el = -0.4; }
+        else if (ph < 2) { al = ar = -1.0; el = er = -0.5; this.fig.inner.rotation.x += (0.12 - this.fig.inner.rotation.x) * 0.1; }
+        else if (ph < 3) { al = ar = -0.25; el = er = -0.3; this.fig.inner.rotation.x = Math.max(0, Math.sin(this.t * 5)) * 0.12; }
+        else { ar = -0.3; er = -1.2; al = -0.2; el = -0.3; this.fig.inner.rotation.y = Math.sin(this.t * 1.3) * 0.45; this.fig.inner.rotation.x *= 0.9; }
         if (ph < 3) this.fig.inner.rotation.y *= 0.9;
         break;
       }
       case 'browse': { // point at something, lean in, nod
         const ph = (this.t * 0.5 + this.home.door.z * 0.1) % 3;
-        if (ph < 1.2) { ar = -1.45; al = -0.15; this.fig.inner.rotation.x += (0.1 - this.fig.inner.rotation.x) * 0.1; }
-        else if (ph < 2) { al = ar = -0.35; this.fig.inner.rotation.x = Math.max(0, Math.sin(this.t * 4)) * 0.1; }
-        else { al = -0.9; ar = -0.9; this.fig.inner.rotation.x *= 0.9; }
+        if (ph < 1.2) { ar = -1.35; er = -0.15; al = -0.15; el = -0.3; this.fig.inner.rotation.x += (0.1 - this.fig.inner.rotation.x) * 0.1; }
+        else if (ph < 2) { al = ar = -0.35; el = er = -0.4; this.fig.inner.rotation.x = Math.max(0, Math.sin(this.t * 4)) * 0.1; }
+        else { al = -0.5; ar = -0.5; el = er = -1.1; this.fig.inner.rotation.x *= 0.9; } // hands clasped in front
         this.fig.inner.rotation.y = 0;
         break;
       }
-      case 'point': ar = -1.5; al = -0.2; break;
-      case 'give': ar = -1.35; al = -0.25; break;
-      case 'wish': al = ar = -1.25; this.fig.inner.rotation.x += (0.12 - this.fig.inner.rotation.x) * 0.1; break;
-      case 'drum': al = -1.6 + Math.abs(Math.sin(this.t * 8)) * 0.8; ar = -1.6 + Math.abs(Math.cos(this.t * 8)) * 0.8; break;
+      case 'point': ar = -1.45; er = -0.1; al = -0.2; el = -0.3; break;
+      case 'give': ar = -1.1; er = -0.45; al = -0.9; el = -0.6; break;
+      case 'wish': al = ar = -0.7; el = er = -1.3; this.fig.inner.rotation.x += (0.12 - this.fig.inner.rotation.x) * 0.1; break;
+      case 'drum': al = -1.1 + Math.abs(Math.sin(this.t * 8)) * 0.6; ar = -1.1 + Math.abs(Math.cos(this.t * 8)) * 0.6; el = er = -0.9; break;
       default: if (!this.anim) { this.fig.inner.rotation.x *= 0.9; this.fig.inner.rotation.y *= 0.9; }
     }
     // tapped: a little hop and a wave while they talk
     if (this.talkT > 0) {
-      this.talkT -= dt; ar = -2.4 + Math.sin(this.t * 8) * 0.3;
-      if (!this.sitting) pos.y = Math.max(pos.y, Math.sin(Math.min(1, (2.8 - this.talkT) * 3) * Math.PI) * 0.2);
+      this.talkT -= dt;
+      if (calm) { ar = -1.9; er = -0.9 + Math.sin(this.t * 5) * 0.25; } // a steady hand raised, the forearm waving a little
+      else {
+        ar = -2.3 + Math.sin(this.t * 8) * 0.2; er = -0.5 + Math.sin(this.t * 8) * 0.3;
+        if (!this.sitting) pos.y = Math.max(pos.y, Math.sin(Math.min(1, (2.8 - this.talkT) * 3) * Math.PI) * 0.2);
+      }
     }
     aL.rotation.x += (al - aL.rotation.x) * 0.25; aR.rotation.x += (ar - aR.rotation.x) * 0.25;
+    const eL = aL.userData.elbow, eR = aR.userData.elbow;
+    eL.rotation.x += (el - eL.rotation.x) * 0.25; eR.rotation.x += (er - eR.rotation.x) * 0.25;
   }
 }

@@ -87,6 +87,7 @@ const sparks = new Sparks(scene);
 const smoke = new Smoke(scene);
 const scraps = new Scraps(scene, V(7.5, 0, -1));
 const parade = new Parade(scene);
+parade.doors = town.hall.leaves;
 resize();
 addEventListener('resize', resize);
 
@@ -148,7 +149,7 @@ function setRunners(on) {
 // ---------- the old man selling New Year paintings, and the market calls ----------
 const elder = makeFigure({ style: 'melon', shirt: 0x3f4a6a, hair: 0xc9c2ba });
 elder.g.position.copy(town.painter.seat); elder.g.rotation.y = Math.PI / 2;
-elder.inner.position.y = -0.3; elder.legs.forEach((l) => (l.rotation.x = -1.45));
+elder.inner.position.y = -0.3; elder.legs.forEach((l) => { l.rotation.x = -1.45; l.userData.knee.rotation.x = 1.45; });
 scene.add(elder.g); elder.g.userData.talk = 'painter'; elder.talkT = 0;
 let callT = 0;
 // people who don't use the walk graph but still take up room
@@ -334,7 +335,7 @@ function applyShichen(idx, instant) {
   // set dressing by time of day
   town.stalls.forEach((s) => s.items.forEach((it) => (it.visible = idx >= 2 && idx <= 9)));
   stallTreesLeft(idx <= 3 ? 1 : 0.34);
-  town.hall.offering.visible = idx >= 4 && idx <= 5;
+  town.hall.offering.visible = idx === 4; // cleared away after the offerings, so the dancers can come out
   town.tub.group.visible = idx >= 6 && idx <= 7;
   town.dinners.forEach((d) => (d.group.visible = idx === 8));
   town.drum.visible = idx === 5;
@@ -682,7 +683,7 @@ function frame() {
     if (j.t >= 1) state.jump = null;
   } else if (state.auto) {
     state.dayPos += rawDt / state.secPerShichen;
-    if ((playing || gmaBusy) && state.dayPos > state.idx + 0.97) state.dayPos = state.idx + 0.97; // let a little scene finish, and Grandma get home with what she carries
+    if ((playing || gmaBusy || (state.idx === 5 && parade.active && !parade.home)) && state.dayPos > state.idx + 0.97) state.dayPos = state.idx + 0.97; // let a little scene finish, and Grandma get home with what she carries
     if (state.dayPos >= 12) state.dayPos -= 12;
     const idx = Math.floor(state.dayPos);
     if (idx !== state.idx) applyShichen(idx, false);
@@ -887,7 +888,7 @@ const gmaFig = makeFigure({ elder: true, style: 'bun', outfit: 'gown', shirt: 0x
 const gma = new Agent(town.L1, false);
 gma.fig = gmaFig; gma.g = gmaFig.g; gma.g.visible = false; gma.isGma = true;
 gma.oldColor = gmaFig.bodyMat.color.clone(); gma.newColor = gma.oldColor.clone();
-gma.g.userData.talk = null; scene.add(gma.g); crowd.push(gma);
+gma.g.userData.talk = null; gma.calm = true; scene.add(gma.g); crowd.push(gma);
 const gmaHead = () => gma.pos.clone().add(V(0, 2.05, 0));
 const gsay = (pair, dur) => says.say(gmaHead, L(pair), { who: who('gma'), key: 'gma', dur });
 const L1 = town.L1;
@@ -899,7 +900,7 @@ const shoreDir = V(Math.cos(shoreA), 0, Math.sin(shoreA)), shoreEdge = V(DISC.x,
 const altar = town.hall.offeringPos, table = town.courtyard.center, tubC = town.tub.pos;
 // 未: she waits at the roadside where the lion passes, nearest point of the parade route to her favourite spot
 const LION_W = V(-1.8, 0, 6.3); // open plaza, clear of the rabbit lanterns
-const lionNear = (() => { const w = LION_W; let b = null; for (let i = 0; i < 600; i++) { const s = (i / 600) * parade.L, { p } = parade.at(s); const d = p.distanceTo(w); if (!b || d < b.d) b = { s, p, d }; } return b; })();
+const lionNear = (() => { const w = LION_W; let b = null; for (let i = 0; i < 600; i++) { const s = parade.L * 0.55 + (i / 600) * (parade.lapEnd - parade.L * 0.55), { p } = parade.at(s); /* on the way back */ const d = p.distanceTo(w); if (!b || d < b.d) b = { s, p, d }; } return b; })();
 const lionSpot = lionNear.p.clone().add(LION_W.clone().sub(lionNear.p).normalize().multiplyScalar(2.6));
 // where she is each hour: [spot, what she looks at, what she is doing]
 const atDoor = [doorG.clone().add(V(3.1, 0, 2.3)), doorG, null]; // clear of the scroll and the potted tree
@@ -925,10 +926,10 @@ function gmaGo(idx, instant) {
   gmaArrived = false;
   if (instant || !gma.g.visible) { gma.goTo(p, look, true, arrive); return; }
   gma.goTo(p, look, false, arrive);
-  // pace by the real path length so she gets there in about 12s (an old lady's brisk walk at most)
+  // pace by the real path length: an old lady's steady walk, never a rush
   let len = 0, q = gma.pos;
   for (const w of gma.path) { len += q.distanceTo(w); q = w; }
-  gma.speed = THREE.MathUtils.clamp(len / 12, 2.0, 3.8);
+  gma.speed = THREE.MathUtils.clamp(len / 15, 1.5, 2.3);
 }
 // face the camera while speaking, back to her business after
 const gmaFace = (p) => { gma.look = p ? p.clone() : camera.position.clone(); };
@@ -988,7 +989,7 @@ const SCENES = {
       [7.3, () => { gma.anim = null; const t = makeMandarin(0.5); t.position.set(0, -0.45, 0.05); gma.setItem(t); gsay(['多谢老板，抬回家咯', 'Thank you! Off home with it'], 1.9);
         if (seller) { seller.talkT = 1.6; } }],
       // she carries it home herself; the pair appears by her door when she gets there. He goes back behind his counter.
-      [8.7, () => { gma.speed = 2.2; gmaBusy = true; gma.goTo(ROUTE[2][0], doorG, false, () => { gmaBusy = false; gma.setItem(null); L1.doorTrees.forEach((t, i) => { t.visible = true; pop(t, i * 0.25, 0.7); }); gma.look = doorG; });
+      [8.7, () => { gma.speed = 1.7; gmaBusy = true; gma.goTo(ROUTE[2][0], doorG, false, () => { gmaBusy = false; gma.setItem(null); L1.doorTrees.forEach((t, i) => { t.visible = true; pop(t, i * 0.25, 0.7); }); gma.look = doorG; });
         if (seller) walk([round[1], round[0], s.stand], (x) => { x.look = s.front; x.anim = 'vend'; }); }],
       [9.3, null],
     ];
@@ -1016,7 +1017,7 @@ const SCENES = {
     for (const [x, y, r] of [[0, 1.15, 0.2], [0.12, 1.05, 0.15], [-0.12, 1.06, 0.15]]) { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), leaf); m.position.set(x, y, 0); m.scale.y = 0.8; qing.add(m); }
     const env = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.26, 0.03), toonRed); env.position.set(0, 0.86, 0.05); qing.add(env);
     return [
-      [0, () => { parade.s = lionNear.s - 6 - 2.4 * arrive; // the lion is a few seconds up the road
+      [0, () => { parade.s = Math.max(parade.s, lionNear.s - 6 - parade.speed * arrive); // the lion is a few seconds up the road
         shot(P.clone().lerp(q, 0.5), -0.62, 1.1, 12, 1.8, 1.4); /* clear of the lantern-string poles */ gmaFace(); gma.setItem(qing); gma.anim = 'point'; }],
       [1.5, () => { gsay(['醒狮来咯，挂个青给它采！', 'Here comes the lion: hold up the greens!'], 2.4); }],
       [3.0, () => { gma.speed = 1.3; gma.goTo(P.clone().addScaledVector(toward, 1.0), q, false, (x) => (x.anim = 'paste')); }],
@@ -1132,7 +1133,9 @@ const proj = V();
 function gameFrame(dt) {
   gameT += dt;
   // tag: wait a few seconds into the shichen, then show it over its spot
-  if (hintState === 'wait' && !intro.on && !howtoOn && !state.jump && !playing) { hintT += dt; if (hintT > SHOW_AFTER && gmaArrived) { hintState = 'show'; hintEl.className = 'show'; renderHint(); } }
+  const tk0 = TASKS[state.idx], lionOk = () => parade.active && parade.s + 6 < lionNear.s - parade.speed * 4.4 - 1;
+  if (tk0 && tk0.id === 'lion' && hintState === 'show' && !lionOk()) { hintState = 'off'; hintEl.className = ''; }
+  if (hintState === 'wait' && !intro.on && !howtoOn && !state.jump && !playing && (!tk0 || tk0.id !== 'lion' || lionOk())) { hintT += dt; if (hintT > SHOW_AFTER && gmaArrived) { hintState = 'show'; hintEl.className = 'show'; renderHint(); } }
   const tk = TASKS[state.idx];
   const r = renderer.domElement.getBoundingClientRect();
   if (tk && hintState === 'show') {

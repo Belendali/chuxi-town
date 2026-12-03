@@ -236,9 +236,16 @@ function makePearl() {
 
 export class Parade {
   constructor(scene) {
-    const pts = [[0, 2], [-6, 6], [-14, 12.4], [-24, 12.4], [-30, 13.4], [-24, 14.4], [-14, 14.4], [0, 13.6], [14, 14.4], [24, 14.4], [30, 13.4], [24, 12.4], [14, 12.4], [6, 6]];
-    this.curve = new THREE.CatmullRomCurve3(pts.map(([x, z]) => V(x, 0, z)), true, 'centripetal');
+    // out through the ancestral hall's door, one lap of the flower street, and back in through the same door
+    const pts = [[0, -12], [0, -9.4], [0, -6.5], [0, -3.6], [0, 0], [3, 3.2], [6, 6], [14, 12.4], [20, 12.6], [22, 13.4], [20, 14.3], [14, 14.4], [0, 13.6],
+      [-14, 14.4], [-20, 14.3], [-22, 13.4], [-20, 12.6], [-14, 12.4], [-6, 6], [-3, 3.2], [0, 0], [0, -3.6], [0, -6.5], [0, -9.4], [0, -12]];
+    this.curve = new THREE.CatmullRomCurve3(pts.map(([x, z]) => V(x, 0, z)), false, 'centripetal');
     this.L = this.curve.getLength();
+    this.speed = 3.2;
+    // where the lap proper starts and ends (out on the square, past the hall steps)
+    this.lapStart = this.L; this.lapEnd = 0;
+    for (let i = 0; i <= 800; i++) { const d = (i / 800) * this.L; if (this.curve.getPointAt(i / 800).z > -0.5) { this.lapStart = Math.min(this.lapStart, d); this.lapEnd = Math.max(this.lapEnd, d); } }
+    this.doors = [];
     this.group = new THREE.Group(); scene.add(this.group);
     this.lion = makeLion(); this.group.add(this.lion.g);
     this.dragon = makeDragon();
@@ -253,17 +260,27 @@ export class Parade {
     this.drummers = [0, 1].map((i) => {
       const f = makeFigure({ shirt: 0xd9302c, pants: 0x2e2a33, style: 'band', outfit: 'pants', elder: false }); f.g.position.set(-8.5 + (i ? 1.4 : -1.4), 0, 4.5 + (i ? 0.6 : -0.6)); f.g.rotation.y = i ? -2.2 : 1.0; this.group.add(f.g); return f;
     });
-    this.s = 0; this.t = 0; this.active = false; this.group.visible = false;
+    this.s = 0; this.t = 0; this.active = false; this.home = true; this.doorT = 0; this.group.visible = false;
   }
   setActive(on) {
-    if (on && !this.active) this.s = 0;
+    if (on && !this.active) { this.s = -6; this.t = 0; this.home = false; }
+    if (!on) { this.home = true; this.doorT = 0; this.setDoors(0); }
     this.active = on; this.group.visible = on;
   }
-  at(dist) { const u = ((dist / this.L) % 1 + 1) % 1; return { p: this.curve.getPointAt(u), tan: this.curve.getTangentAt(u) }; }
+  setDoors(k) { this.doors.forEach((d, i) => (d.rotation.y = (i ? -1 : 1) * k * 1.75)); }
+  // the last dancer in line (the dragon's tail)
+  get tailS() { return this.s - (this.dragon.length - 1) * 1.2; }
+  at(dist) { const u = Math.min(1, Math.max(0, dist / this.L)); return { p: this.curve.getPointAt(u), tan: this.curve.getTangentAt(u) }; }
   get lionPos() { return this.lion.g.position; }
   update(dt) {
     if (!this.active) return;
-    this.t += dt; this.s += dt * 2.4;
+    this.t += dt;
+    // the door swings open, they file out once it is open, and it shuts again behind the tail
+    if (!this.home && this.tailS >= this.L - 0.2) this.home = true;
+    const want = this.t > 0.3 && !this.home ? 1 : 0;
+    this.doorT += Math.sign(want - this.doorT) * Math.min(Math.abs(want - this.doorT), dt * 0.9);
+    this.setDoors(this.doorT * this.doorT * (3 - 2 * this.doorT));
+    if (this.t > 1.4 && !this.home) this.s += dt * this.speed;
     const t = this.t;
     // lion
     const { p, tan } = this.at(this.s + 6);
