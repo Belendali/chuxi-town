@@ -1396,7 +1396,7 @@ if (FILM) {
   state.auto = false; syncAuto();
   const ov = document.createElement('div'); ov.id = 'film';
   ov.innerHTML = '<div class="big"><h1></h1><p></p></div><div class="cap"><b></b><span></span></div><div class="url"></div>';
-  document.body.appendChild(ov);
+  document.body.appendChild(ov); ov.style.display = 'none'; /* picture only */
   const $ = (q) => ov.querySelector(q);
   const ease = (x) => x * x * (3 - 2 * x), C = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
   const fade = (t, a, b, k = 0.35) => C(Math.min((t - a) / k, (b - t) / k), 0, 1); // in at a, out at b
@@ -1405,34 +1405,27 @@ if (FILM) {
   const big = (t, h, p, a, b) => { $('.big h1').textContent = h; $('.big p').textContent = p; const o = fade(t, a, b, 0.5); $('.big').style.opacity = o; $('.big').style.letterSpacing = `${(1 - o) * 0.2}em`; };
   const clear = () => { $('.cap').style.opacity = 0; $('.big').style.opacity = 0; $('.url').style.opacity = 0; };
   const lionAt = (s) => parade.at(s);
-  const SHOTS = [ // 8 seconds: wide, wide, close, wide, wide
+  const SHOTS = [ // 8 seconds, four wide shots, no text
     { // dawn: down out of the sky over the mountains and the waking town
-      dur: 1.9, idx: 1, pre: 5,
+      dur: 2.2, idx: 1, pre: 5,
       at(t) { const u = ease(t / this.dur); setHour(1.15 + 0.3 * u);
         film.cam = () => placeCam(V(0, 0, lerp(-10, -5, u)), HOME.az + lerp(0.45, 0.22, u), lerp(1.0, 1.14, u), lerp(230, 140, u));
         clear(); big(t, '除夕小镇', '一个潮汕小镇的除夕', 0.15, 1.8); },
     },
     { // the flower market from above: the whole street of stalls, people coming and going
-      dur: 1.4, idx: 3, pre: 8,
+      dur: 1.9, idx: 3, pre: 8,
       at(t) { const u = ease(t / this.dur); setHour(3.35 + 0.04 * u);
         film.cam = () => placeCam(V(lerp(0, -7, u), 0.8, 12.5), lerp(0.42, 0.3, u), lerp(0.98, 1.02, u), lerp(30, 26, u)); /* from the meadow side: stalls in front, the hall and houses behind */
         clear(); cap(t, '巳时 · 花街', 'The flower market', 0.12, 1.3); },
     },
-    { // the lion comes across the plaza, drums going: the one close shot
-      dur: 1.3, idx: 5, pre: 1.5,
-      setup() { parade.s = 9.5; parade.t = 3; },
-      at(t) { setHour(5.35);
-        film.cam = () => { const p = parade.lionPos; placeCam(V(p.x * 0.8 + 0.2, 1.1, p.z + 0.2), 0.12 - t * 0.08, 0.98 + t * 0.02, 10 - t * 0.9); };
-        clear(); cap(t, '未时 · 醒狮', 'The lion dance', 0.12, 1.2); },
-    },
     { // dusk over the west of town: lanterns coming on, the reunion dinner in its courtyard
-      dur: 1.6, idx: 8, pre: 4,
+      dur: 1.9, idx: 8, pre: 4,
       at(t) { const u = ease(t / this.dur); setHour(7.75 + 0.7 * u);
         film.cam = () => placeCam(V(-21.5, 0.5, -9), lerp(-0.45, -0.1, u), lerp(0.98, 1.04, u), lerp(48, 38, u));
         clear(); cap(t, '戌时 · 围炉', 'The reunion dinner', 0.15, 1.5); },
     },
     { // midnight: the whole town under fireworks, and the title (the sky is already going at the cut)
-      dur: 1.8, idx: 10, pre: 1.5,
+      dur: 2.0, idx: 10, pre: 1.5,
       setup() { this.fired = 0; this.k = 0; },
       at(t) { setHour(10.15 + 0.03 * t);
         const hues = [0xffd060, 0xff4a6a, 0xff9a3a, 0xffffff, 0xff7ad0, 0x5ad0ff];
@@ -1448,7 +1441,7 @@ if (FILM) {
   window.__film = {
     shots: SHOTS.map((x) => x.dur),
     cut(i) { // set the hour behind the cut, let the town run a few seconds, then hold
-      cur = SHOTS[i]; cur.ring = false; says.clear(); clouds.group.visible = i !== 0; /* the aerial flies through the cloud ring */ scene.traverse((o) => { if (o.userData.rabbit) o.visible = i !== 2; }); /* the lion heads straight at one */
+      cur = SHOTS[i]; cur.ring = false; says.clear(); clouds.group.visible = i !== 0; /* the aerial flies through the cloud ring */
       applyShichen(cur.idx, true); setHour(cur.idx + 0.5);
       if (cur.setup) cur.setup();
       filmSkipRender = true; for (let k = 0; k < cur.pre * 30; k++) { cur.at(0); frame(); } filmSkipRender = false;
