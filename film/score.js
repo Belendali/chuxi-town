@@ -3,7 +3,7 @@
 const T = '/Users/liyuanyuan/Desktop/Work/Wanaka/linkedin-20s/tools/node_modules/';
 const puppeteer = require(T + 'puppeteer-core');
 const fs = require('fs'), path = require('path');
-const LEN = +(process.argv[2] || 10.7);
+const LEN = +(process.argv[2] || 8);
 
 function score(LEN) {
   // ---------- tiny seeded random so every render sounds the same ----------
@@ -13,7 +13,7 @@ function score(LEN) {
   const note = (d) => BASE * Math.pow(2, (Math.floor(d / 5) * 12 + STEPS[((d % 5) + 5) % 5]) / 12);
 
   // master: glue compressor, then a fade at the very end
-  const master = ctx.createGain(); master.gain.setValueAtTime(0.9, 0); master.gain.setValueAtTime(0.9, LEN - 0.7); master.gain.linearRampToValueAtTime(0.0001, LEN);
+  const master = ctx.createGain(); master.gain.setValueAtTime(0.9, 0); master.gain.setValueAtTime(0.9, LEN - 0.25); master.gain.linearRampToValueAtTime(0.0001, LEN); // just enough not to click
   const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 3; comp.attack.value = 0.01; comp.release.value = 0.25;
   comp.connect(master); master.connect(ctx.destination);
   const len = SR * 3.2, rb = ctx.createBuffer(2, len, SR);
@@ -73,31 +73,30 @@ function score(LEN) {
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05 * a, t + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.65); o.connect(g); g.connect(sfx); o.start(t); o.stop(t + 0.7); };
   const boom = (t, a, pan = 0) => { hit(t, { type: 'lowpass', freq: 220, dur: 1.3, amp: 0.55 * a, attack: 0.01, pan }); tone(t, 70, { dur: 0.6, amp: 0.3 * a, drop: 0.6 }); for (let i = 0; i < 12; i++) hit(t + 0.15 + rnd() * 0.9, { type: 'highpass', freq: 4000, dur: 0.02, amp: 0.05 * a, pan: pan + (rnd() - 0.5) }); };
 
-  // ---------- the cue sheet (shot starts: 0, 2.4, 4.4, 6.4, 8.4) ----------
-  // dawn: one low string, a rising glissando, the melody waking slowly
-  pluck(0.05, note(0) / 2, 0.6, 3.6); gliss(0.35, 3, 8, 0.06, 0.26);
-  pluck(1.05, note(9), 0.85, 2.4, true); pluck(1.6, note(10), 0.6, 1.6); pluck(1.95, note(12), 0.8, 2.2);
-  hit(1.7, { type: 'bandpass', freq: 1400, q: 0.7, dur: 0.03, amp: 0.02 }); // a far string of crackers
-  for (let i = 0; i < 22; i++) hit(1.2 + i * (0.03 + rnd() * 0.04), { type: 'bandpass', freq: 1400, q: 0.7, dur: 0.03, amp: 0.025 * (0.5 + rnd()), pan: 0.6 });
+  // ---------- the cue sheet (shot starts: 0, 1.9, 3.3, 4.6, 6.2; ends 8.0) ----------
+  const S1 = 1.9, S2 = 3.3, S3 = 4.6, S4 = 6.2;
+  // dawn: one low string, a rising glissando, the melody waking
+  pluck(0.0, note(0) / 2, 0.6, 3.4); gliss(0.15, 3, 8, 0.05, 0.26);
+  pluck(0.75, note(9), 0.85, 2.2, true); pluck(1.25, note(10), 0.6, 1.5); pluck(1.6, note(12), 0.8, 2);
+  for (let i = 0; i < 18; i++) hit(0.9 + i * (0.03 + rnd() * 0.04), { type: 'bandpass', freq: 1400, q: 0.7, dur: 0.03, amp: 0.025 * (0.5 + rnd()), pan: 0.6 }); // a far string of crackers
   // market: the tune picks up, the street chatters
-  crowd(2.2, 4.7, 0.55);
-  pluck(2.4, note(3) / 2, 0.5, 2.6);
-  [[2.4, 12], [2.6, 11], [2.8, 9], [3.0, 10], [3.2, 12, 1], [3.6, 14], [3.8, 12], [4.0, 11], [4.2, 9]].forEach(([t, d, l]) => pluck(t, note(d), l ? 0.9 : 0.6, l ? 2 : 1.3));
-  // lion dance: the band takes over (咚 咚 锵 · 咚 咚 锵 · 咚咚咚 锵 · 锵 锣)
+  crowd(S1 - 0.2, S2 + 0.2, 0.5); pluck(S1, note(3) / 2, 0.5, 2.4);
+  [[0, 12], [0.17, 11], [0.34, 9], [0.51, 10], [0.68, 12, 1], [1.02, 14], [1.19, 12]].forEach(([t, d, l]) => pluck(S1 + t, note(d), l ? 0.9 : 0.6, l ? 1.8 : 1.2));
+  // lion dance: the band takes over (咚 咚 锵 · 咚 咚 锵 · 咚咚咚 锵)
   const BEAT = 'ddc-ddc-dddc-cg-'.split('');
-  for (let k = 0, t = 4.4; t < 6.45; k++, t += 0.17) { const s = BEAT[k % 16], a = 0.95 * (t > 6.2 ? 0.5 : 1); if (s === 'd') drum(t, a); else if (s === 'c') cymbal(t, a); else if (s === 'g') gong(t, a); }
-  crowd(4.3, 6.6, 0.35); pluck(4.4, note(0) / 2, 0.6, 2); pluck(5.08, note(12), 0.5, 1.2); pluck(5.76, note(14), 0.5, 1.2);
-  // dusk, the reunion dinner: slower, warmer, bowls and chopsticks
-  gong(6.4, 0.7); pluck(6.4, note(0) / 2, 0.6, 3.4);
-  [[6.55, 9, 1], [7.1, 7], [7.5, 5, 1], [8.05, 7]].forEach(([t, d, l]) => pluck(t, note(d), l ? 0.85 : 0.6, l ? 2.6 : 1.8, !!l));
-  crowd(6.3, 8.6, 0.22);
-  for (let t = 6.5; t < 8.4; t += 0.22 + rnd() * 0.5) { const f = 1900 + rnd() * 1600; tone(t, f, { dur: 0.25, amp: 0.05, type: 'sine' }); tone(t, f * 2.7, { dur: 0.12, amp: 0.02 }); }
+  for (let k = 0, t = S2; t < S3 + 0.05; k++, t += 0.16) { const s = BEAT[k % 16], a = 0.95 * (t > S3 - 0.2 ? 0.5 : 1); if (s === 'd') drum(t, a); else if (s === 'c') cymbal(t, a); else if (s === 'g') gong(t, a); }
+  crowd(S2 - 0.1, S3 + 0.2, 0.35); pluck(S2, note(0) / 2, 0.6, 1.8); pluck(S2 + 0.64, note(12), 0.5, 1.2);
+  // dusk: slower, warmer; bowls and chopsticks far below
+  gong(S3, 0.7); pluck(S3, note(0) / 2, 0.6, 3);
+  [[0.15, 9, 1], [0.65, 7], [1.05, 5, 1]].forEach(([t, d, l]) => pluck(S3 + t, note(d), l ? 0.85 : 0.6, l ? 2.4 : 1.6, !!l));
+  crowd(S3 - 0.1, S4 + 0.2, 0.18);
+  for (let t = S3 + 0.1; t < S4; t += 0.25 + rnd() * 0.4) { const f = 1900 + rnd() * 1600; tone(t, f, { dur: 0.25, amp: 0.035, type: 'sine' }); }
   // midnight: rockets, the sky opens, the title chord
-  [8.3, 8.42, 8.55, 8.7].forEach((t, i) => whistle(t, 0.8 - i * 0.1));
-  [[8.95, 0.8, -0.4], [9.08, 0.7, 0.5], [9.2, 0.75, 0], [9.32, 0.6, -0.6], [9.5, 1, 0.1], [9.62, 0.7, 0.6], [9.9, 0.5, -0.3]].forEach(([t, a, p]) => boom(t, a, p));
-  crackle(9.0, 10.5, 0.55, -0.3); crackle(9.15, 10.3, 0.4, 0.4);
-  gliss(9.05, 5, 10, 0.04, 0.3);
-  for (const [d, v] of [[0, 0.7], [5, 0.6], [7, 0.55], [9, 0.55], [12, 0.6], [14, 0.45]]) pluck(9.5, d ? note(d) : note(0) / 2, v, 3.2);
+  [S4 - 0.15, S4 - 0.03, S4 + 0.1, S4 + 0.25].forEach((t, i) => whistle(t, 0.8 - i * 0.1));
+  [[0.05, 0.6, 0.3], [0.35, 0.8, -0.4], [0.48, 0.7, 0.5], [0.6, 1, 0.1], [0.72, 0.75, -0.6], [0.9, 0.6, 0.6], [1.15, 0.5, -0.3]].forEach(([t, a, p]) => boom(S4 + t, a, p));
+  crackle(S4 + 0.1, 8.0, 0.5, -0.3); crackle(S4 + 0.3, 8.0, 0.38, 0.4);
+  gliss(S4 + 0.15, 5, 10, 0.04, 0.3);
+  for (const [d, v] of [[0, 0.7], [5, 0.6], [7, 0.55], [9, 0.55], [12, 0.6], [14, 0.45]]) pluck(S4 + 0.6, d ? note(d) : note(0) / 2, v, 3);
   return ctx.startRendering().then((buf) => {
     const L = buf.getChannelData(0), R = buf.getChannelData(1); let peak = 0;
     for (let i = 0; i < L.length; i++) peak = Math.max(peak, Math.abs(L[i]), Math.abs(R[i]));
