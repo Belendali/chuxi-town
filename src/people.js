@@ -369,6 +369,9 @@ export class Agent {
         this.fig.inner.rotation.y = 0;
         break;
       }
+      case 'point': ar = -1.5; al = -0.2; break;
+      case 'give': ar = -1.35; al = -0.25; break;
+      case 'wish': al = ar = -1.25; this.fig.inner.rotation.x += (0.12 - this.fig.inner.rotation.x) * 0.1; break;
       case 'drum': al = -1.6 + Math.abs(Math.sin(this.t * 8)) * 0.8; ar = -1.6 + Math.abs(Math.cos(this.t * 8)) * 0.8; break;
       default: if (!this.anim) { this.fig.inner.rotation.x *= 0.9; this.fig.inner.rotation.y *= 0.9; }
     }

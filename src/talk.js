@@ -26,6 +26,40 @@ export function personLine(idx, kind) {
   return Math.random() < 0.15 ? pick(ANY) : pick(own);
 }
 
+// Grandma, when you tap her
+const GMA = [
+  ['门口扫干净，好迎新年', 'Sweep the door clean for the new year'], ['今日要忙一整天咯', 'A busy day ahead'],
+  ['春联要贴得正正的', 'Couplets must hang straight'], ['年桔要挑果多的', 'Pick the tree with the most fruit'],
+  ['拜完老爷，心里踏实', 'Offerings made, my heart is at ease'], ['狮子来咯，快看！', 'Here comes the lion, look!'],
+  ['穿新衫，换新运', 'New clothes, new luck'], ['卤鹅要卤够火候', 'The goose needs its time in the pot'],
+  ['阿嬷的红包，人人有份', 'A red envelope for everyone'], ['湖边的灯真好看', 'The lamps on the lake are lovely'],
+  ['又长一岁咯', 'One year older!'], ['阿嬷守岁，你们去睡', "I'll keep watch, you go to bed"],
+];
+export const gmaLine = (idx) => GMA[idx] || GMA[2];
+
+// ambient chatter: tiny lines that pop up on their own, by hour
+const AMB = [
+  [['早～', 'Morning~'], ['扫地咯', 'Sweeping'], ['好冷', 'Brr']],
+  [['贴正点', 'Bit to the left'], ['福到了', 'Luck is here'], ['新年好', 'Happy New Year']],
+  [['好热闹！', 'So lively!'], ['看看花', 'Flowers!'], ['买桔咯', 'Mandarins!']],
+  [['让一让', 'Coming through'], ['好重', 'Heavy!'], ['大吉大利', 'Great luck!']],
+  [['拜拜', 'Bowing'], ['好香', 'Smells good'], ['平安', 'Peace']],
+  [['咚咚锵！', 'Dong dong qiang!'], ['狮子！', 'The lion!'], ['好威风', 'So mighty']],
+  [['新衫！', 'New clothes!'], ['洗橘子水', 'Mandarin bath'], ['好看吗', 'Look good?']],
+  [['回家咯', 'Home time'], ['好香啊', 'Smells great'], ['饿了', 'Hungry']],
+  [['干杯！', 'Cheers!'], ['红包！', 'Red envelope!'], ['年年有余', 'Plenty every year']],
+  [['好靓的灯', 'Pretty lights'], ['鲤鱼灯！', 'Carp lantern!'], ['慢慢行', 'Take it slow']],
+  [['新年快乐！', 'Happy New Year!'], ['恭喜发财', 'Prosperity!'], ['捂耳朵', 'Ears!']],
+  [['好困', 'Sleepy'], ['守岁', 'Keeping watch'], ['嘘～', 'Shh~']],
+];
+export const ambLine = (idx) => pick(AMB[idx] || AMB[2]);
+const CALL = {
+  mandarin: ['年桔咯', 'Mandarins!'], peach: ['桃花开咯', 'Peach blossom!'], lantern: ['红灯笼', 'Red lanterns!'], kueh: ['热粿热粿', 'Hot rice cakes!'],
+  narc: ['水仙花', 'Narcissus!'], couplet: ['春联福字', 'Couplets!'], candy: ['甜糖果', 'Sweets!'], firecracker: ['炮仗', 'Firecrackers!'],
+  pinwheel: ['风车转转', 'Pinwheels!'], mum: ['菊花', 'Mums!'], fruit: ['潮州柑', 'Mandarins!'],
+};
+export const callLine = (kind) => CALL[kind] || ['来看看', 'Take a look'];
+
 // vendors, by what they sell
 const VEND = {
   mandarin: [['年桔咯，大吉大利！', 'Mandarins! Great luck!'], ['一对一对，成双成对', 'Sold in pairs, for a pair of luck']],
@@ -73,13 +107,13 @@ export function createSays(root) {
   function say(posFn, text, o = {}) {
     // one bubble per speaker
     if (o.key) list.filter((b) => b.key === o.key).forEach(kill);
-    while (list.length > 3) kill(list[0]);
+    while (list.length > 5) kill(list.find((b) => b.amb) || list[0]);
     const el = document.createElement('div');
-    el.className = 'say' + (o.note ? ' note' : '');
+    el.className = 'say' + (o.note ? ' note' : '') + (o.amb ? ' amb' : '');
     if (o.who) { const b = document.createElement('b'); b.textContent = o.who; el.appendChild(b); }
     const s = document.createElement('span'); s.textContent = text; el.appendChild(s);
     root.appendChild(el);
-    const b = { el, posFn, t: 0, dur: o.dur ?? Math.min(5, 2.2 + text.length * 0.09), key: o.key };
+    const b = { el, posFn, t: 0, dur: o.dur ?? Math.min(5, 2.2 + text.length * 0.09), key: o.key, amb: !!o.amb };
     list.push(b);
     requestAnimationFrame(() => el.classList.add('in'));
     return b;
@@ -100,6 +134,7 @@ export function createSays(root) {
       b.el.style.top = `${(-p.y * 0.5 + 0.5) * rect.height + rect.top}px`;
     }
   }
-  const clear = () => list.slice().forEach(kill);
-  return { say, update, clear };
+  const clear = (ambOnly) => list.filter((b) => !ambOnly || b.amb).forEach(kill);
+  const ambCount = () => list.filter((b) => b.amb).length;
+  return { say, update, clear, ambCount };
 }
