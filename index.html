@@ -121,7 +121,7 @@
   body.intro #hint { opacity: 0; pointer-events: none; }
   #hint .stem, #hint .arw { display: none; }
   #hint .tag { display: flex; align-items: center; gap: 10px; padding: 7px 14px 7px 7px; border: 0; border-radius: 999px; cursor: pointer;
-    background: #f6efe3; color: var(--ink); font: 15px/1 "Noto Serif SC", serif; white-space: nowrap;
+    background: #f6efe3; color: #2b2422; /* the tag stays light at night */ font: 15px/1 "Noto Serif SC", serif; white-space: nowrap;
     box-shadow: inset 0 0 0 1.5px rgba(214, 58, 47, .55), 0 8px 24px rgba(40, 20, 30, .3); animation: hintBob 2.6s ease-in-out infinite;
     transform-origin: 50% 100%; transition: transform .25s, background .25s; }
   #hint.show:not(.busy):not(.done) .tag { animation: hintIn .55s cubic-bezier(.2, 1.4, .4, 1) both, hintBob 2.6s ease-in-out .55s infinite; }
@@ -275,7 +275,7 @@
   }
 </style>
 <script>
-  window.__V = '2026-12-03y';
+  window.__V = '2026-12-03z';
   (function () {
     const mods = ['main', 'town', 'people', 'fx', 'parade', 'shichen', 'landscape', 'paint', 'lanterns', 'music', 'talk'];
     const imports = {
@@ -355,6 +355,6 @@
   addEventListener('error', (e) => { document.getElementById('err').textContent += (e.message || e) + '\n'; });
   addEventListener('unhandledrejection', (e) => { document.getElementById('err').textContent += (e.reason && e.reason.stack || e.reason) + '\n'; });
 </script>
-<script type="module" src="./src/main.js?v=2026-12-03y"></script>
+<script type="module" src="./src/main.js?v=2026-12-03z"></script>
 </body>
 </html>

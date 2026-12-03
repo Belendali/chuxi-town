@@ -800,10 +800,9 @@ const TASKS = {
   5: { id: 'lion', ic: '狮', pos: V(-1.8, 2.6, 6.3), zoom: 2.4 },
   6: { id: 'bath', ic: '洗', pos: town.tub.pos.clone().setY(2.2), zoom: 2.6 },
   8: { id: 'hongbao', ic: '利', pos: town.courtyard.center.clone().setY(2.2), zoom: 2.6 },
-  9: { id: 'lotus', ic: '莲', pos: V(DISC.x + Math.cos(shoreA) * shoreR, -1.2, DISC.z + Math.sin(shoreA) * shoreR), zoom: 1.9 },
   10: { id: 'fire', ic: '烟', pos: V(0.5, 2.4, 3.5), zoom: 1.7 },
 };
-const ORDER = ['couplet', 'tree', 'incense', 'lion', 'bath', 'hongbao', 'lotus', 'fire'];
+const ORDER = ['couplet', 'tree', 'incense', 'lion', 'bath', 'hongbao', 'fire'];
 const GT = {
   zh: {
     couplet: ['帮阿嬷贴春联', '春联贴好了', '贴春联'], tree: ['挑一对年桔', '年桔抬回家了', '买年桔'],
@@ -1035,6 +1034,7 @@ function keepQingUp() {
   heldQing.quaternion.copy(qTmp.invert()).multiply(gma.g.quaternion);
 }
 const potInHand = (kid) => { const t = makeMandarin(0.5); t.position.set(0, kid ? -0.3 : -0.45, 0.05); return t; };
+const pick = (...pairs) => pairs[Math.floor(Math.random() * pairs.length)]; // each task line has a few ways of saying it
 const SCENES = {
   couplet() {
     const c = L1.couplets, [left, right, top] = c.children;
@@ -1043,11 +1043,11 @@ const SCENES = {
     const read = (pl, k, i, lift) => says.say(() => pl.getWorldPosition(V()).add(V(0, lift, 0.3)), LANG.en ? en[i] : L1.cp[i], { who: who(k), note: true, key: k, dur: 4.2 });
     return [
       [0, () => shot(doorG.clone().add(V(1.0, 0, 1.2)), -0.22, 1.1, 20, 1.8, 1.9)],
-      [1.5, () => { gmaFace(); gma.anim = 'point'; gsay(['来，帮阿嬷贴春联', 'Come, help me hang the couplets']); }],
+      [1.5, () => { gmaFace(); gma.anim = 'point'; gsay(pick(['来，帮阿嬷贴春联', 'Come, help me hang the couplets'], ['红纸贴上门，才像过年', 'Red paper on the door: now it feels like New Year'], ['先贴春联，福气进门', 'Couplets first, so luck comes in'])); }],
       [3.2, () => { pop(right, 0, 0.8, 'y'); gmaFace(doorG); gma.anim = 'paste'; read(right, 'up', 0, 1.25); }],
       [5.0, () => { pop(left, 0, 0.8, 'y'); read(left, 'down', 1, 1.25); }],
       [6.8, () => { pop(top, 0, 0.7, 'x'); read(top, 'top', 2, 0.5); music.chime(); const p = top.getWorldPosition(V()); sparks.burst(p.x, p.y, p.z + 0.4, 0xffd060, 110, 4); game.done.couplet = true; }],
-      [8.6, () => { gmaFace(); gma.anim = 'cheer'; gsay(['一帆风顺，步步高升，好意头！', 'Smooth sailing and onward: a lucky start!']); }],
+      [8.6, () => { gmaFace(); gma.anim = 'cheer'; gsay(pick(['一帆风顺，步步高升，好意头！', 'Smooth sailing and onward: a lucky start!'], ['贴得端端正正，真靓！', 'Nice and straight. Lovely!'], ['红彤彤的，过年咯！', "All red and bright: it's New Year!"])); }],
       [10.8, () => { gma.anim = null; gmaFace(doorG); }], // she stays a while, admiring them
       [11.4, null],
     ];
@@ -1065,11 +1065,11 @@ const SCENES = {
     return [
       [0, () => { shot(gma.pos.clone().lerp(meet, 0.5).addScaledVector(mDir.clone().normalize(), -0.6), front, 1.18, 14, 1.8, 1.1); gmaFace(s.stand);
         if (seller) walk(round, (x) => { x.look = gma.pos.clone(); }); }],
-      [1.6, () => { gma.anim = 'point'; gsay(['老板，这年桔怎么卖？', 'How much for the mandarin trees?'], 1.8); }],
-      [3.4, () => { gmaFace(seller ? seller.pos : s.stand); if (seller) seller.talkT = 2.8; says.say(sellerHead, L(['这对果多叶绿，挂满了！', 'This pair: loaded with fruit!']), { who: who('seller'), key: 'seller', dur: 1.9 }); }],
-      [5.4, () => { gma.anim = 'cheer'; gsay(['就要这对，大吉大利呀！', 'This pair then. Great luck!']); music.chime(); sparks.burst(mid.x, 2.6, mid.z, 0xffa030, 80, 4); game.done.tree = true; }],
-      [7.3, () => { gma.anim = null; gma.setItem(potInHand()); gsay(['多谢老板，抬回家咯', 'Thank you! Off home with it'], 1.9);
-        if (seller) { seller.talkT = 1.6; says.say(sellerHead, L(['阿弟，帮阿嬷搬一盆！', 'Lad, carry one for her!']), { who: who('seller'), key: 'seller', dur: 1.8 }); }
+      [1.6, () => { gma.anim = 'point'; gsay(pick(['老板，这年桔怎么卖？', 'How much for the mandarin trees?'], ['老板，挑对靓年桔！', 'A good pair of mandarin trees, please!'], ['今年的桔子生得好呀', 'Fine mandarins this year!']), 1.8); }],
+      [3.4, () => { gmaFace(seller ? seller.pos : s.stand); if (seller) seller.talkT = 2.8; says.say(sellerHead, L(pick(['这对果多叶绿，挂满了！', 'This pair: loaded with fruit!'], ['阿嬷好眼光，这对最旺！', 'Good eye! This pair is the luckiest'], ['早上刚从园里搬来的', 'Fresh from the orchard this morning'])), { who: who('seller'), key: 'seller', dur: 1.9 }); }],
+      [5.4, () => { gma.anim = 'cheer'; gsay(pick(['就要这对，大吉大利呀！', 'This pair then. Great luck!'], ['好，就这对，金灿灿！', 'This pair: all gold!'], ['大吉大利，就它了！', 'Great luck: these ones!'])); music.chime(); sparks.burst(mid.x, 2.6, mid.z, 0xffa030, 80, 4); game.done.tree = true; }],
+      [7.3, () => { gma.anim = null; gma.setItem(potInHand()); gsay(pick(['多谢老板，抬回家咯', 'Thank you! Off home with it'], ['老板新年发财！', 'Prosperity to you!'], ['好，搬回家去', 'Right, home we go']), 1.9);
+        if (seller) { seller.talkT = 1.6; says.say(sellerHead, L(pick(['阿弟，帮阿嬷搬一盆！', 'Lad, carry one for her!'], ['阿弟，送阿嬷一程！', 'Lad, help her home!'], ['阿弟，另一盆你来搬', 'Lad, you take the other one'])), { who: who('seller'), key: 'seller', dur: 1.8 }); }
         // the lad lifts the second pot and comes round the counter with it
         lad.reset(); lad.setItem(potInHand(true)); lad.speed = 1.8;
         lad.path = [s.stand.clone().addScaledVector(lat, 2.6), s.front.clone().addScaledVector(lat, 2.6), meet.clone().addScaledVector(lat, 1.0)]; lad.mode = 'go';
@@ -1081,12 +1081,12 @@ const SCENES = {
         const mine = trees[0].distanceTo(atDoor[0]) <= trees[1].distanceTo(atDoor[0]) ? 0 : 1;
         let left = 2;
         const setDown = (a, i) => { a.setItem(null); game.placed[i] = true; L1.doorTrees[i].visible = true; pop(L1.doorTrees[i], 0, 0.7); music.chime();
-          if (--left === 0) { gmaBusy = false; gma.goTo(atDoor[0], doorG, false, (x) => { x.look = doorG; }); gsay(['一边一盆，大吉大利！', 'One on each side: great luck!'], 2.2); } };
+          if (--left === 0) { gmaBusy = false; gma.goTo(atDoor[0], doorG, false, (x) => { x.look = doorG; }); gsay(pick(['一边一盆，大吉大利！', 'One on each side: great luck!'], ['门口两盆桔，吉上加吉！', 'Two by the door: double luck!'], ['摆好咯，金桔迎春！', 'There: gold to greet the spring!']), 2.2); } };
         // in through the courtyard gate, up to the door, and set it down beside the door
         const by = (i) => trees[i].clone().lerp(V(doorG.x, 0, trees[i].z), 0.5).addScaledVector(out, 0.75);
         gma.goTo(by(mine), trees[mine], false, (x) => setDown(x, mine));
         lad.goTo(by(1 - mine), trees[1 - mine], false, (x) => { setDown(x, 1 - mine);
-          lad.talkT = 1.6; says.say(() => lad.pos.clone().add(V(0, 1.55, 0)), L(['阿嬷新年好！', 'Happy New Year, Grandma!']), { amb: true, key: lad, dur: 1.6 });
+          lad.talkT = 1.6; says.say(() => lad.pos.clone().add(V(0, 1.55, 0)), L(pick(['阿嬷新年好！', 'Happy New Year, Grandma!'], ['阿嬷，摆好咯！', 'All set, Grandma!'], ['阿嬷，恭喜发财！', 'Prosperity, Grandma!'])), { amb: true, key: lad, dur: 1.6 });
           setTimeout(() => lad.goTo(s.front.clone().addScaledVector(lat, 2.6), null, false, (y) => { y.path = [s.stand.clone().addScaledVector(lat, 2.6), ladSpot.clone()]; y.mode = 'go'; y.onArrive = (z) => { z.look = s.front.clone(); }; }), 1600); });
         if (seller) walk([round[1], round[0], s.stand], (x) => { x.look = s.front; x.anim = 'vend'; }); }],
       [9.3, null],
@@ -1096,11 +1096,11 @@ const SCENES = {
     const o = altar;
     return [
       [0, () => shot(o.clone().add(V(0.4, 0, 1.6)), -0.3, 0.9, 19)],
-      [1.5, () => { gmaFace(); gsay(['一炷清香，敬祖公', 'Incense for the ancestors']); }],
+      [1.5, () => { gmaFace(); gsay(pick(['一炷清香，敬祖公', 'Incense for the ancestors'], ['点支香，敬敬老祖宗', 'A stick of incense for those before us'], ['祖公祖嬷，过年咯', "Ancestors, it's New Year"])); }],
       [3.2, () => { gmaFace(o); gma.anim = 'bow'; music.chime(); game.done.incense = true;
         for (let k = 0; k < 14; k++) setTimeout(() => smoke.emit(town.hall.incense, { size: 0.45, rise: 1.0, life: 5, opacity: 0.45, spread: 0.15, grow: 2.2 }), k * 160);
         sparks.burst(o.x, 1.8, o.z, 0xffc860, 50, 2.5); }],
-      [5.2, () => { gsay(['保佑全家平安，大细健康', 'Keep us safe and well, young and old']); }],
+      [5.2, () => { gsay(pick(['保佑全家平安，大细健康', 'Keep us safe and well, young and old'], ['保佑孩子读书好，出门平安', 'Keep the children bright and safe'], ['保佑来年顺顺利利', 'Bless the year ahead'])); }],
       [8.0, () => { gma.anim = null; }],
       [8.2, null],
     ];
@@ -1117,12 +1117,12 @@ const SCENES = {
     return [
       [0, () => { parade.s = Math.max(parade.s, lionNear.s - 6 - parade.speed * arrive); // the lion is a few seconds up the road
         shot(P.clone().lerp(q, 0.5), 0.75, 1.1, 10, 1.8, 1.4); /* from her side of the road: she's in front, the lion passes behind, clear of the rabbit lanterns */ gmaFace(); holdQing(qing); gma.anim = 'point'; }],
-      [1.5, () => { gsay(['醒狮来咯，挂个青给它采！', 'Here comes the lion: hold up the greens!'], 2.4); }],
+      [1.5, () => { gsay(pick(['醒狮来咯，挂个青给它采！', 'Here comes the lion: hold up the greens!'], ['锣鼓响咯，狮子来啦！', "Hear the drums? The lion's coming!"], ['青挂高高，等狮子来采', 'Up high, for the lion to take']), 2.4); }],
       [3.0, () => { gma.speed = 1.3; gma.goTo(P.clone().addScaledVector(toward, 1.0), q, false, (x) => (x.anim = 'point')); }],
       [arrive, () => { holdQing(null); gma.anim = null; const h = parade.lion.head.getWorldPosition(V());
         sparks.burst(h.x, h.y + 0.4, h.z, 0xffd060, 90, 3.5); sparks.burst(h.x, h.y + 0.4, h.z, 0xff4a4a, 40, 2.5); music.chime(); game.done.lion = true;
-        says.say(() => parade.lionPos.clone().add(V(0, 3.2, 0)), L(['采青啦！', 'Greens taken!']), { amb: true, dur: 1.8 }); }],
-      [5.8, () => { gmaFace(); gma.anim = 'cheer'; gsay(['狮子采青，年年好彩头！', 'The lion took the greens: luck all year!']); }],
+        says.say(() => parade.lionPos.clone().add(V(0, 3.2, 0)), L(pick(['采青啦！', 'Greens taken!'], ['好！采到咯！', 'Bravo! Got it!'], ['醒狮采青咯！', 'The lion took them!'])), { amb: true, dur: 1.8 }); }],
+      [5.8, () => { gmaFace(); gma.anim = 'cheer'; gsay(pick(['狮子采青，年年好彩头！', 'The lion took the greens: luck all year!'], ['好彩头，生意兴隆！', 'Good luck and good business!'], ['狮子一来，晦气都走咯！', "The lion's here: bad luck's gone!"])); }],
       [8.2, () => { gma.anim = null; gma.look = q.clone(); }],
       [8.6, null],
     ];
@@ -1134,12 +1134,12 @@ const SCENES = {
     const kidHead = () => kid.pos.clone().add(V(0, 1.55, 0));
     return [
       [0, () => shot(c.clone().lerp(gma.pos, 0.4), 0.9, 0.98, 14, 1.8, 1.0)], // from the plaza side, beside her, tub in view
-      [1.4, () => { gmaFace(); gsay(['来，洗橘子水，去旧迎新', 'Come, a mandarin wash: out with the old'], 1.6); }],
+      [1.4, () => { gmaFace(); gsay(pick(['来，洗橘子水，去旧迎新', 'Come, a mandarin wash: out with the old'], ['橘子水洗一洗，百病消', 'A mandarin wash keeps illness away'], ['来，洗洗手，洗洗面', 'Come, wash your hands and face']), 1.6); }],
       [3.0, () => { gmaFace(kid ? kid.pos : c); gma.anim = 'give'; music.chime();
         for (let k = 0; k < 4; k++) setTimeout(() => { sparks.burst(c.x, 0.9, c.z, 0xcfeeff, 45, 2.6); sparks.burst(c.x, 0.9, c.z, 0xffa030, 14, 2.2); }, k * 260);
-        if (kid) { kid.talkT = 2.6; kid.anim = 'cheer'; says.say(kidHead, L(['好香，橘子味！', 'Smells like mandarins!']), { who: who('kid'), key: 'kid', dur: 2.2 }); } }],
+        if (kid) { kid.talkT = 2.6; kid.anim = 'cheer'; says.say(kidHead, L(pick(['好香，橘子味！', 'Smells like mandarins!'], ['好凉，好香！', 'Cool and fragrant!'], ['阿嬷，水里有橘子叶！', "Grandma, there are leaves in it!"])), { who: who('kid'), key: 'kid', dur: 2.2 }); } }],
       [5.2, () => { if (kid) { kid.clothesT = 1; kid.clothesDelay = 0; kid.fig.bodyMat.color.copy(kid.newColor); pop(kid.g, 0, 0.6); const p = kid.pos; sparks.burst(p.x, 1.2, p.z, 0xffd060, 50, 2.4); }
-        gma.anim = 'cheer'; gsay(['洗干净，换新衫，大吉大利！', 'All clean, new clothes: great luck!']); game.done.bath = true; }],
+        gma.anim = 'cheer'; gsay(pick(['洗干净，换新衫，大吉大利！', 'All clean, new clothes: great luck!'], ['新衫新鞋，新年新气象', 'New clothes for a new year'], ['洗得香喷喷，换新衫咯', 'Fresh and sweet: now new clothes'])); game.done.bath = true; }],
       [7.6, () => { gma.anim = null; if (kid) kid.anim = null; gmaFace(c); }],
       [8.0, null],
     ];
@@ -1149,7 +1149,7 @@ const SCENES = {
     const kid = family.find((a) => a.kid && a.g.visible);
     return [
       [0, () => shot(c.clone().add(V(0.6, 0, 0.8)), -0.4, 1.05, 20)],
-      [1.5, () => { gmaFace(); gma.anim = 'give'; gsay(['来来来，压岁钱！', 'Come, come: red envelopes!'], 2.1); }],
+      [1.5, () => { gmaFace(); gma.anim = 'give'; gsay(pick(['来来来，压岁钱！', 'Come, come: red envelopes!'], ['排好队，一人一封', 'Line up: one each!'], ['红包来咯，人人有份', 'Red envelopes for everyone!']), 2.1); }],
       [2.6, () => { music.chime(); game.done.hongbao = true;
         family.filter((a) => a.g.visible).slice(0, 6).forEach((a, i) => {
           const e = new THREE.Group();
@@ -1157,8 +1157,8 @@ const SCENES = {
           const f = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.06), toonGold); f.rotation.z = Math.PI / 4; e.add(f);
           e.position.copy(a.pos).add(V(0, 1.6, 0)); e.visible = false; scene.add(e); envelopes.push({ e, t: -i * 0.18, y0: e.position.y });
         }); }],
-      [3.8, () => { if (kid) { kid.talkT = 2.8; says.say(() => kid.pos.clone().add(V(0, 1.55, 0)), L(['阿嬷新年好，恭喜发财！', 'Happy New Year, Grandma!']), { who: who('kid'), key: 'kid' }); } }],
-      [5.6, () => { gma.anim = 'cheer'; gsay(['快高长大，读书聪明', 'Grow tall, study well']); }],
+      [3.8, () => { if (kid) { kid.talkT = 2.8; says.say(() => kid.pos.clone().add(V(0, 1.55, 0)), L(pick(['阿嬷新年好，恭喜发财！', 'Happy New Year, Grandma!'], ['多谢阿嬷！身体健康！', 'Thank you, Grandma! Stay well!'], ['阿嬷长命百岁！', 'Long life, Grandma!'])), { who: who('kid'), key: 'kid' }); } }],
+      [5.6, () => { gma.anim = 'cheer'; gsay(pick(['快高长大，读书聪明', 'Grow tall, study well'], ['乖，平平安安', 'Good kids. Stay safe'], ['压岁钱压岁，岁岁平安', 'Red envelopes for a safe year'])); }],
       [7.8, () => { gma.anim = null; gmaFace(c); }],
       [8.2, null],
     ];
@@ -1183,7 +1183,7 @@ const SCENES = {
     const hue = () => hues[Math.floor(Math.random() * hues.length)];
     return [
       [0, () => shot(p.clone().add(V(0, 0, -1)), -0.3, 1.12, 15, 1.6, 1.4)],
-      [1.3, () => { gmaFace(); gma.anim = 'point'; gsay(['子时到啦，放烟花！', 'Midnight! Light the fireworks!']); }],
+      [1.3, () => { gmaFace(); gma.anim = 'point'; gsay(pick(['子时到啦，放烟花！', 'Midnight! Light the fireworks!'], ['十二点咯，点烟花！', 'Midnight: light it up!'], ['新年到，放烟花咯！', 'The New Year is here: fireworks!'])); }],
       [2.6, () => { gma.anim = null; gmaFace(V(1, 9.5, -4));
         [0xffd060, 0xff4a6a, 0xff9a3a].forEach((c, i) => setTimeout(() => sparks.rocket(-1.5 + i * 1.5, -3, 14 + i, c), i * 250));
         // pull right back: the whole town, the sky over it filling up
@@ -1193,7 +1193,7 @@ const SCENES = {
         // the big one: a ring of blooms right across the sky at once
         setTimeout(() => { for (let k = 0; k < 9; k++) sparks.burst(-28 + k * 7, 23 + (k % 2) * 4, -12 + (k % 3) * 3, hue(), 240, 11); sparks.burst(2, 30, -10, 0xffd060, 420, 15); }, 3700);
         game.shotT = 4.0; game.endT = 7.5; }],
-      [5.6, () => { gma.anim = 'cheer'; gsay(['新年快乐！', 'Happy New Year!']);
+      [5.6, () => { gma.anim = 'cheer'; gsay(pick(['新年快乐！', 'Happy New Year!'], ['新年快乐，万事如意！', 'Happy New Year! May all go well!'], ['过年咯！', "It's the New Year!"]));
         crowd.filter((a) => a !== gma && a.g.visible && a.pos.distanceTo(p) < 9).slice(0, 3).forEach((a, i) => setTimeout(() => talkPerson(a), 300 + i * 450)); }],
       [9.6, null],
     ];
