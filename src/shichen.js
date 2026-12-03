@@ -59,7 +59,7 @@ export const SHICHEN = [
       const c = api.town.hall.offeringPos;
       api.vendorsTo(4, inst);
       const elder = api.adults(1)[0];
-      elder.goTo(c.clone().add(V(0, 0, 1.6)), c, inst, (x) => (x.anim = 'bow'));
+      elder.goTo(c.clone().add(V(-0.9, 0, 1.5)), c, inst, (x) => (x.anim = 'bow'));
       api.arc(c, 3.2, 6.5, -1.15, 1.15, 15).forEach((p) => api.adults(1).forEach((a) => a.goTo(p, c, inst, (x) => Math.random() < 0.4 && (x.anim = 'bow'))));
       api.arc(c, 6.5, 8.5, -0.9, 0.9, 4).forEach((p) => api.kids(1).forEach((a) => a.goTo(p, c, inst)));
     },

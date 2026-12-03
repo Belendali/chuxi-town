@@ -281,7 +281,7 @@ const api = {
 
 // ---------- time ----------
 // dayPos runs 0..12 through the shichen in the order of the day: 寅 … 丑.
-const state = { dayPos: 0.3, idx: -1, auto: true, jump: null, secPerShichen: 34 };
+const state = { dayPos: 0.3, idx: -1, auto: true, jump: null, secPerShichen: 30 };
 // 帮阿嬷过年: one small task in some shichen (filled in further down)
 const game = { ready: false, done: {}, skipped: {}, fired: false };
 const START_HOURS = SHICHEN.map((s) => s.start);
@@ -472,6 +472,7 @@ cap.box.onclick = () => cap.box.classList.toggle('open');
 function updateCaption(idx) {
   const S = SHICHEN[idx];
   hourBtns.forEach((b, i) => b.classList.toggle('on', i === idx));
+  if (nowBtn.textContent !== S.zhi) { nowBtn.classList.remove('tick'); void nowBtn.offsetWidth; nowBtn.classList.add('tick'); }
   nowBtn.textContent = S.zhi;
   cap.box.classList.remove('in'); void cap.box.offsetWidth; cap.box.classList.add('in');
   const en = LANG.en;
@@ -646,6 +647,8 @@ function frame() {
   const hour = hourOf(state.dayPos);
   light(hour);
   needle.style.transform = `rotate(${(hour / 24) * 360}deg)`;
+  // the current hour's slice of the dial fills up as it passes
+  if (state.idx >= 0) { const a0 = (SHICHEN[state.idx].start / 24) * 360; dialEl.style.setProperty('--a0', `${a0}deg`); dialEl.style.setProperty('--p', `${(state.dayPos - state.idx) * 30}deg`); }
   events(dt, state.idx, state.dayPos - Math.floor(state.dayPos));
 
   if (camTween && !intro.on) {
@@ -728,7 +731,8 @@ function gameEnter(idx) {
   town.L1.couplets.visible = idx >= 1 && (!!game.done.couplet || idx >= 3);
   town.L1.doorTrees.forEach((t) => (t.visible = idx >= 3 && (!!game.done.tree || idx >= 4)));
   if (myLotus) myLotus.g.visible = idx >= 9 && idx <= 11 && !!game.done.lotus;
-  if (!intro.on) gmaGo(idx, !gma.g.visible);
+  if (!intro.on) gmaGo(idx, !gma.g.visible || state.jump || (idx - gmaIdx + 12) % 12 !== 1);
+  gmaIdx = idx;
   const tk = TASKS[idx];
   hintT = 0; hintState = tk && !game.done[tk.id] && !intro.on ? 'wait' : 'off';
   hintEl.className = '';
@@ -848,13 +852,13 @@ const mSpot = mandStall0.front.clone().lerp(mandStall0.stand, 0.2).add(V(mDir.z,
 const shoreDir = V(Math.cos(shoreA), 0, Math.sin(shoreA)), shoreEdge = V(DISC.x, 0, DISC.z).addScaledVector(shoreDir, rimR(shoreA) - 0.9);
 const altar = town.hall.offeringPos, table = town.courtyard.center;
 // where she is each hour: [spot, what she looks at, what she is doing]
-const atDoor = [doorG.clone().add(V(1.5, 0, 1.1)), doorG, null];
+const atDoor = [doorG.clone().add(V(2.6, 0, 1.5)), doorG, null];
 const ROUTE = [
   [doorG.clone().add(V(1.6, 0, 1.6)), doorG, 'sweep'], // 寅 sweeping the doorstep
   atDoor, // 卯
   atDoor, // 辰 couplets
   [mSpot, mandStall0.stand, 'browse'], // 巳 mandarin trees
-  [altar.clone().add(V(0, 0, 1.25)), altar, null], // 午 incense
+  [altar.clone().add(V(0.7, 0, 1.3)), altar, null], // 午 incense (the family elder bows on the other side)
   [V(-5.5, 0, 9.6), V(0, 0, 13), null], // 未 watching the lion dance
   atDoor, atDoor, // 申 酉 at home
   [table.clone().add(V(1.9, 0, 1.0)), table, null], // 戌 dinner
@@ -862,7 +866,7 @@ const ROUTE = [
   [V(0.5, 0, 4.5), V(0.5, 0, -8), null], // 子 plaza
   atDoor, // 丑
 ];
-let gmaArrived = false;
+let gmaArrived = false, gmaIdx = -1;
 function gmaGo(idx, instant) {
   const [p, look, anim] = ROUTE[idx];
   gma.setItem(null); gma.talkT = 0;
@@ -904,7 +908,7 @@ const SCENES = {
     const en = COUPLET_EN[L1.cp[2]];
     const read = (pl, k, i, lift) => says.say(() => pl.getWorldPosition(V()).add(V(0, lift, 0.3)), LANG.en ? en[i] : L1.cp[i], { who: who(k), note: true, key: k, dur: 4.2 });
     return [
-      [0, () => shot(doorG.clone().add(V(0.6, 0, 1.4)), -0.3, 1.12, 18)],
+      [0, () => shot(doorG.clone().add(V(1.0, 0, 1.2)), -0.22, 1.1, 20, 1.8, 1.9)],
       [1.5, () => { gmaFace(); gma.anim = 'point'; gsay(['来，帮阿嬷贴春联', 'Come, help me hang the couplets']); }],
       [3.2, () => { pop(right, 0, 0.8, 'y'); gmaFace(doorG); gma.anim = 'paste'; read(right, 'up', 0, 1.25); }],
       [5.0, () => { pop(left, 0, 0.8, 'y'); read(left, 'down', 1, 1.25); }],
@@ -916,15 +920,26 @@ const SCENES = {
   },
   tree() {
     const s = mandStall0, mid = s.stand.clone().lerp(s.front, 0.5);
+    const seller = vendors.find((v) => v.g.visible && v.pos.distanceTo(s.stand) < 1.5);
+    const sellerHead = () => (seller ? seller.pos : s.stand).clone().add(V(0, 2.1, 0));
+    // the seller steps round the counter to meet her, so the two talk face to face in front of the trees
+    const lat = V(mDir.z, 0, -mDir.x).normalize();
+    const meet = s.front.clone().lerp(s.stand, 0.08).addScaledVector(lat, 0.2); // out in front of the display trees
+    const round = [s.stand.clone().addScaledVector(lat, 2.4), s.front.clone().lerp(s.stand, 0.1).addScaledVector(lat, 2.4), meet];
+    const walk = (pts, done) => { seller.reset(); seller.path = pts.map((p) => p.clone()); seller.mode = 'go'; seller.speed = 3.0; seller.onArrive = done; };
+    const front = Math.atan2(mDir.x, mDir.z) - 0.3;
     return [
-      [0, () => shot(mid, Math.atan2(mDir.x, mDir.z) - 0.35, 1.12, 19)],
-      [1.6, () => { gma.anim = 'point'; gmaFace(); gsay(['老板，这年桔怎么卖？', 'How much for the mandarin trees?']); }],
-      [3.3, () => { gmaFace(s.stand); says.say(() => s.stand.clone().add(V(0, 2.2, 0)), L(['这对果多叶绿，挂满了！', 'This pair: loaded with fruit!']), { who: who('seller'), key: 'seller', dur: 1.9 }); }],
-      [5.1, () => { gmaFace(); gma.anim = 'cheer'; gsay(['就要这对，大吉大利呀！', 'This pair then. Great luck!']); music.chime(); sparks.burst(mid.x, 2.6, mid.z, 0xffa030, 80, 4); game.done.tree = true; }],
-      [7.0, () => { gma.anim = null; const t = makeMandarin(0.5); t.position.set(0, -0.45, 0.05); gma.setItem(t); gsay(['抬回家咯', 'Off home with it'], 1.8); }],
-      // she carries it home herself; the pair appears by her door when she gets there
-      [8.2, () => { gma.speed = 2.2; gma.goTo(ROUTE[2][0], doorG, false, () => { gma.setItem(null); L1.doorTrees.forEach((t, i) => { t.visible = true; pop(t, i * 0.25, 0.7); }); gma.look = doorG; }); }],
-      [8.8, null],
+      [0, () => { shot(gma.pos.clone().lerp(meet, 0.5).addScaledVector(mDir.clone().normalize(), -0.6), front, 1.18, 14, 1.8, 1.1); gmaFace(s.stand);
+        if (seller) walk(round, (x) => { x.look = gma.pos.clone(); }); }],
+      [1.6, () => { gma.anim = 'point'; gsay(['老板，这年桔怎么卖？', 'How much for the mandarin trees?'], 1.8); }],
+      [3.4, () => { gmaFace(seller ? seller.pos : s.stand); if (seller) seller.talkT = 2.8; says.say(sellerHead, L(['这对果多叶绿，挂满了！', 'This pair: loaded with fruit!']), { who: who('seller'), key: 'seller', dur: 2.2 }); }],
+      [5.4, () => { gma.anim = 'cheer'; gsay(['就要这对，大吉大利呀！', 'This pair then. Great luck!']); music.chime(); sparks.burst(mid.x, 2.6, mid.z, 0xffa030, 80, 4); game.done.tree = true; }],
+      [7.3, () => { gma.anim = null; const t = makeMandarin(0.5); t.position.set(0, -0.45, 0.05); gma.setItem(t); gsay(['多谢老板，抬回家咯', 'Thank you! Off home with it'], 1.9);
+        if (seller) { seller.talkT = 1.6; } }],
+      // she carries it home herself; the pair appears by her door when she gets there. He goes back behind his counter.
+      [8.7, () => { gma.speed = 2.2; gma.goTo(ROUTE[2][0], doorG, false, () => { gma.setItem(null); L1.doorTrees.forEach((t, i) => { t.visible = true; pop(t, i * 0.25, 0.7); }); gma.look = doorG; });
+        if (seller) walk([round[1], round[0], s.stand], (x) => { x.look = s.front; x.anim = 'vend'; }); }],
+      [9.3, null],
     ];
   },
   incense() {
@@ -1123,4 +1138,4 @@ if (state.idx >= 0) gameEnter(state.idx);
 
 setLang(LANG.en, false);
 frame();
-window.__town = { gma, gmaInfo: () => ({ pos: gma.pos, mode: gma.mode, path: gma.path.length, arrived: gmaArrived, vis: gma.g.visible }), game, state, jumpTo, agents, town, camera, controls, intro, focus, fest, runners, parade };
+window.__town = { vendors, mandStall0, gma, gmaInfo: () => ({ pos: gma.pos, mode: gma.mode, path: gma.path.length, arrived: gmaArrived, vis: gma.g.visible }), game, state, jumpTo, agents, town, camera, controls, intro, focus, fest, runners, parade };

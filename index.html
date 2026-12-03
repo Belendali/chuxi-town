@@ -38,6 +38,12 @@
   #sundial .ticks { position: absolute; inset: 7px; border-radius: 50%;
     background: repeating-conic-gradient(from -0.8deg, var(--ink) 0 1.6deg, transparent 1.6deg 30deg);
     -webkit-mask: radial-gradient(circle, transparent 62%, #000 63%, #000 70%, transparent 71%); mask: radial-gradient(circle, transparent 62%, #000 63%, #000 70%, transparent 71%); opacity: .55; }
+  /* the current shichen's slice fills as its 30 seconds pass */
+  #sundial .arc { position: absolute; inset: 7px; border-radius: 50%;
+    background: conic-gradient(from var(--a0, 0deg), rgba(214, 58, 47, .85) 0 var(--p, 0deg), rgba(214, 58, 47, .14) var(--p, 0deg) 30deg, transparent 30deg);
+    -webkit-mask: radial-gradient(circle, transparent 60%, #000 61%, #000 72%, transparent 73%); mask: radial-gradient(circle, transparent 60%, #000 61%, #000 72%, transparent 73%); }
+  #now.tick { animation: sealTick .7s cubic-bezier(.2, 1.5, .4, 1); }
+  @keyframes sealTick { 0% { transform: rotate(-4deg) scale(.6); } 60% { transform: rotate(6deg) scale(1.12); } 100% { transform: rotate(-4deg) scale(1); } }
   #needle { position: absolute; left: 50%; top: 50%; width: 2px; height: 42px; margin-left: -1px; margin-top: -42px; background: var(--red);
     transform-origin: 50% 100%; border-radius: 2px; }
   #needle::after { content: ""; position: absolute; top: -3px; left: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
@@ -206,7 +212,7 @@
   }
 </style>
 <script>
-  window.__V = '2026-12-03p';
+  window.__V = '2026-12-03q';
   (function () {
     const mods = ['main', 'town', 'people', 'fx', 'parade', 'shichen', 'landscape', 'paint', 'lanterns', 'music', 'talk'];
     const imports = {
@@ -238,7 +244,7 @@
 </div>
 
 <nav id="sundial">
-  <div class="face"><div class="ticks"></div></div>
+  <div class="face"><div class="arc"></div><div class="ticks"></div></div>
   <div id="hours"></div>
   <div id="needle"></div>
   <button id="now" title="十二时辰"></button>
@@ -283,6 +289,6 @@
   addEventListener('error', (e) => { document.getElementById('err').textContent += (e.message || e) + '\n'; });
   addEventListener('unhandledrejection', (e) => { document.getElementById('err').textContent += (e.reason && e.reason.stack || e.reason) + '\n'; });
 </script>
-<script type="module" src="./src/main.js?v=2026-12-03p"></script>
+<script type="module" src="./src/main.js?v=2026-12-03q"></script>
 </body>
 </html>
